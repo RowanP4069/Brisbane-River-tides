@@ -113,5 +113,36 @@ class StatusCheck(unittest.TestCase):
         self.assertNotIn("my-machine", str(snap))
 
 
+class Drilldown(unittest.TestCase):
+    """Item 17g: collected since, and the runs-per-day rows from the public daily files."""
+    COLLECTORS = ["github_actions", "local_timer", "hand"]
+    ACTIVE = {"bom", "msq_bar", "bcc"}
+    DATES = {"2026-11-28", "2026-11-29"}
+    TEXT = ("date,source,runs,ok,no_new,failed\n"
+            "2026-11-20,bom,3,3,0,0\n"                         # outside the days shown
+            "2026-11-29,bom,14,13,0,1\n"
+            "2026-11-29,run,14,13,0,1\n"                       # the whole-run row: not a source
+            "2026-11-29,msq_bar,x,1,0,0\n"                     # not a number
+            "2026-11-29,bcc,1,-1,0,0\n"                        # negative
+            "2026-11-29,<script>,1,1,0,0\n")                   # unknown source
+
+    def test_daily_rows_are_checked(self):
+        rows = bs.parse_daily("local_timer-collect-bom-2026-11.csv", self.TEXT,
+                              self.COLLECTORS, self.ACTIVE, self.DATES)
+        self.assertEqual(rows, [{"date": "2026-11-29", "source": "bom", "collector": "local_timer",
+                                 "runs": 14, "ok": 13, "no_new": 0, "failed": 1}])
+
+    def test_daily_file_names_are_checked(self):
+        for name in ("someone-collect-bom-2026-11.csv", "local_timer-made-up-job-2026-11.csv",
+                     "local_timer-collect-bom.csv"):
+            self.assertEqual(bs.parse_daily(name, self.TEXT, self.COLLECTORS, self.ACTIVE, self.DATES), [], name)
+
+    def test_first_time(self):
+        self.assertEqual(bs.first_time("time_aest,gauge,value\n2026-11-05 15:10,a,1\n2026-11-05 15:00,b,2\n"),
+                         "2026-11-05 15:00")
+        self.assertEqual(bs.first_time("submitted_aest,x\n2026-11-13 11:55:21,y\n"), "2026-11-13 11:55")
+        self.assertIsNone(bs.first_time("time_aest,gauge\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

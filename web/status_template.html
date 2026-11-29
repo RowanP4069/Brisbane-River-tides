@@ -47,6 +47,18 @@
   th { color:var(--muted); font-weight:600; }
   td.state-silent { color:var(--alert); font-weight:600; } td.state-learning, td.state-notreporting { color:var(--grey); }
   .steps { font-size:12px; color:var(--muted); margin:6px 0 0; }
+  .srcmeta { font-size:12px; color:var(--muted); margin:2px 0 8px; }
+  .srcmeta b { color:var(--fg); font-weight:600; }
+  .bar { display:block; height:4px; background:var(--grey-bg); border-radius:2px; margin-top:3px; max-width:9em; overflow:hidden; }
+  .bar i { display:block; height:4px; background:var(--ok); }
+  .bar i.low { background:var(--warn); } .bar i.out { background:var(--alert); }
+  .cols { display:flex; flex-wrap:wrap; gap:8px 24px; margin-top:10px; align-items:flex-start; }
+  .cols > div { flex:1 1 300px; min-width:0; overflow-x:auto; }
+  .cols h3 { font-size:12px; margin:0 0 4px; }
+  .cols table { width:auto; }
+  dl.rules { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; margin:0; font-size:12px; }
+  dl.rules dt { color:var(--muted); } dl.rules dd { margin:0; }
+  td.n { text-align:right; } td.n.f { color:var(--alert); font-weight:600; }
   .steps b.f { color:var(--alert); }
   .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--muted); align-items:center; }
   footer { padding:6px 16px 14px; font-size:11px; color:var(--muted); max-width:1100px; }
@@ -79,6 +91,7 @@
 <footer>
   <p><b>Status</b> is the age of the last successful collection run for the source: <i>warn</i> and <i>alert</i> after the times in <a href="https://github.com/RowanP4069/Brisbane-River-tides/blob/main/data/sources.toml">data/sources.toml</a>. <b>Buffer</b> is how much longer the source keeps readings we haven't saved: the source's retention minus that age. A source that keeps only its latest reading has no buffer: what isn't caught is lost.</p>
   <p><b>Coverage</b> compares each unit's readings per day with what it normally sends: a fixed rate, its own 14-day median count, or 24 h over its median gap between readings (so gaps from missed collection runs show as lost coverage). Gauges that report only when the level changes are counted, not judged. A unit is <i>silent</i> when its newest reading lags its source's newest by more than the source allows; <i>not reporting</i> means no readings at all in 14 days (manual or offline gauges).</p>
+  <p>Open a source for its detail: where its data is stored, how many units are reporting, each unit's coverage, the collector runs per day and the source's rules.</p>
   <p>Collectors write the status files in <code>status/</code> on the <a href="https://github.com/RowanP4069/Brisbane-River-tides/tree/gauge-data/status">gauge-data</a> and <a href="https://github.com/RowanP4069/Brisbane-River-tides/tree/reports/status">reports</a> branches, from a fixed list of fields (no free text). Times are AEST (UTC+10). <span id="built"></span></p>
 </footer>
 <script>
@@ -97,6 +110,12 @@ function durMs(s) { if (s === "forever") return Infinity; const m = /^(\d+)(min|
 function ago(ms) { if (!isFinite(ms)) return "–"; const m = Math.round(ms / 60e3);
   if (m < 90) return `${m} min`; const h = m / 60; if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} h`;
   return `${(h / 24).toFixed(1)} d`; }
+// Durations from sources.toml in words: "72h" -> "72 h", "7d" -> "7 days".
+function words(s) { if (s === "forever") return "kept by the source"; if (s === "0min") return "none (latest reading only)";
+  const m = /^(\d+)(min|h|d)$/.exec(s || ""); if (!m) return s || "–";
+  return m[2] === "d" ? `${m[1]} day${m[1] === "1" ? "" : "s"}` : `${m[1]} ${m[2]}`; }
+const RULES = {median_count: "its own 14-day median daily count", median_interval: "24 h over its 14-day median gap",
+  count_only: "none: counted only"};
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls;
   if (text != null) e.textContent = text; return e; }
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -136,6 +155,7 @@ function sourceStatus(src, records, nowMs) {
   const ret = durMs(src.retention_at_source);
   res.buffer = src.retention_at_source === "forever" ? "kept by the source"
     : ret === 0 ? "latest reading only" : (ret - res.age > 0 ? ago(ret - res.age) : "readings expiring");
+  if (ret > 0 && isFinite(ret)) res.bufferFrac = Math.max(0, Math.min(1, (ret - res.age) / ret));
   return res;
 }
 
@@ -183,10 +203,28 @@ function render(records, live) {
     c1.append(el("small", null, "last successful run"));
     const newest = st.okRun && st.okRun.s.newest_reading ? st.okRun.s.newest_reading : src.newest_reading;
     const c2 = el("span", "cell wide", short(newest)); c2.append(el("small", null, "newest reading"));
-    const c3 = el("span", "cell wide", st.buffer || "–"); c3.append(el("small", null, "buffer at source"));
+    const c3 = el("span", "cell wide", st.buffer || "–");
+    if (st.bufferFrac != null) {     // how much of the source's retention is left
+      const bar = el("span", "bar"), fill = el("i", st.bufferFrac > 0.5 ? "" : st.bufferFrac > 0.2 ? "low" : "out");
+      fill.style.width = `${Math.round(st.bufferFrac * 100)}%`; bar.append(fill); c3.append(bar);
+    }
+    c3.append(el("small", null, "buffer at source"));
     sum.append(badge, name, c1, c2, c3, strip(sourceStrip(src)));
     d.append(sum);
     const det = el("div", "detail");
+    const meta = el("p", "srcmeta");
+    const [branch, folder] = (src.stored_at || ":").split(":");
+    meta.append("Stored in ", el("b", null, folder || "–"), ` on the ${branch || "–"} branch`,
+      src.value_units ? `, values in ${src.value_units}` : "",
+      src.since ? `; readings saved from ${day(src.since)} ${src.since.slice(0, 4)}.` : ".");
+    const counted = src.units.filter(u => u.state === "ok" || u.state === "learning").length;
+    const named = state => src.units.filter(u => u.state === state).map(u => u.name);
+    const reporting = el("p", "srcmeta");
+    reporting.append(el("b", null, `${counted} of ${src.units.length}`), ` unit${src.units.length === 1 ? "" : "s"} reporting`);
+    for (const [state, label] of [["silent", "silent"], ["not reporting", "not reporting"]])
+      if (named(state).length) reporting.append(`; ${label}: ${named(state).join(", ")}`);
+    reporting.append(".");
+    det.append(meta, reporting);
     const tbl = el("table"), hr = el("tr");
     for (const h of ["Unit", "Name", "Newest reading", "Expected per day", "State", "Last 7 days"]) hr.append(el("th", null, h));
     tbl.append(hr);
@@ -210,6 +248,35 @@ function render(records, live) {
       });
       det.append(p);
     }
+    const cols = el("div", "cols");
+    // Runs per day, last 7 days (as of the page build).
+    const hist = el("div"); hist.append(el("h3", null, "Collector runs that touched this source, by day (as of the page build)"));
+    if (src.history.length) {
+      const ht = el("table"), hh = el("tr");
+      for (const h of ["Day", "Collector", "Runs", "OK", "No new", "Failed"]) hh.append(el("th", null, h));
+      ht.append(hh);
+      for (const r of src.history) {
+        const tr = el("tr");
+        tr.append(el("td", null, day(r.date)), el("td", null, DATA.meta.collectors[r.collector] || r.collector));
+        for (const k of ["runs", "ok", "no_new", "failed"]) tr.append(el("td", "n" + (k === "failed" && r.failed ? " f" : ""), String(r[k])));
+        ht.append(tr);
+      }
+      hist.append(ht);
+    } else hist.append(el("p", "srcmeta", "No run counts yet."));
+    // The rules for this source, from data/sources.toml.
+    const rules = el("div"); rules.append(el("h3", null, "Rules for this source (data/sources.toml)"));
+    const dl = el("dl", "rules");
+    const rule = (k, v) => { dl.append(el("dt", null, k), el("dd", null, v)); };
+    rule("Collected", `${src.collectors.map(c => DATA.meta.collectors[c] || c).join(" + ")}, ${src.cadence === "1d" ? "daily" : "every " + words(src.cadence)}`);
+    rule("Expected per unit per day", typeof src.expected === "number" ? String(src.expected) : RULES[src.expected] || String(src.expected));
+    if (src.event_units && src.event_units.length) rule("Counted only (report on change)", src.event_units.join(", "));
+    rule("Retention at source", words(src.retention_at_source));
+    rule("Warn after", `${words(src.warn_after)} without a successful run`);
+    rule("Alert after", words(src.alert_after));
+    if (src.unit_silent_after) rule("Unit silent after", `${words(src.unit_silent_after)} behind the source's newest reading`);
+    rule("Recoverable", src.recoverable ? "yes: a later run still gets missed readings" : "no: missed readings are lost");
+    rules.append(dl);
+    cols.append(hist, rules); det.append(cols);
     d.append(det); wrap.append(d);
     if (st.level !== "ok") attention.push(`${src.name}: ${st.label}` + (st.okRun ? `, last successful run ${ago(st.age)} ago` : ""));
     if (silent.length) attention.push(`${src.name}: silent – ${silent.map(u => u.name).join(", ")}`);

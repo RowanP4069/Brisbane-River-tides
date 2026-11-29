@@ -39,7 +39,7 @@ All the pages share a link bar at the top. The site is rebuilt every night and a
 | Report the flow | [report.html](https://rowanp4069.github.io/Brisbane-River-tides/report.html) | Report which way the water was moving (citizen science) |
 | Report the flow (results) | [results.html](https://rowanp4069.github.io/Brisbane-River-tides/results.html) | Every report and field observation so far, by reach |
 | Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox carrying the model on above Kholo Creek with named guesses |
-| Data status | [status.html](https://rowanp4069.github.io/Brisbane-River-tides/status.html) | Whether the data collection is keeping up: per source, the last run, the buffer at the source and 7 days of coverage |
+| Data status | [status.html](https://rowanp4069.github.io/Brisbane-River-tides/status.html) | Whether the data collection is keeping up: per source, the last run, the buffer at the source and 7 days of coverage; open a source for its units, runs per day and rules |
 
 ## Height predictions
 

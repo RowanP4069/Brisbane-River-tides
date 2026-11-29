@@ -3,8 +3,10 @@
 
 One row per data source in data/sources.toml: whether its collection is keeping up,
 when it last ran, the newest reading, how much the source still holds (the buffer), and
-a coverage strip for the last 7 days; each row opens to a table of its units (gauges,
-sites). Planned sources show as placeholder rows.
+a coverage strip for the last 7 days; each row opens to its detail (item 17g): where the
+data is stored and since when, how many units are reporting, a table of the units
+(gauges, sites), the runs per day over the last 7 days and the source's rules. Planned
+sources show as placeholder rows.
 
 Two halves:
   - Built here, from the data branches: per-unit daily counts over the last
@@ -27,6 +29,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import statistics
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -183,6 +186,73 @@ def unit_entry(unit, name, times, src, defaults, now, source_newest):
             "state": state, "strip": strip}
 
 
+# ---- collected since, and runs per day ------------------------------------------------
+
+MONTH_FILE = re.compile(r"^\d{4}-\d{2}\.csv$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def first_time(text):
+    """The earliest reading time in a data CSV (time_aest or submitted_aest), or None."""
+    times = []
+    for r in csv.DictReader(io.StringIO(text)):
+        t = r.get("time_aest") or r.get("submitted_aest") or ""
+        if re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}", t):
+            times.append(t[:16])
+    return min(times) if times else None
+
+
+def collected_since(stored_at, refs):
+    """The first reading saved for a source ("YYYY-MM-DD HH:MM"), from its oldest file."""
+    branch, _, folder = stored_at.partition(":")
+    ref, folder = refs.get(branch), folder.rstrip("/")
+    if not ref or not folder:
+        return None
+    names = branch_files(ref, folder)
+    months = sorted(n for n in names if MONTH_FILE.match(n))
+    others = sorted(n for n in names if n.endswith(".csv") and n != "stations.csv" and n not in months)
+    firsts = [first_time(git("show", f"{ref}:{folder}/{n}")) for n in (months[:1] or others)]
+    firsts = [t for t in firsts if t]
+    return min(firsts) if firsts else None
+
+
+def parse_daily(name, text, collectors, active, dates):
+    """Rows of one public daily counts file (status/daily/<collector>-<job>-YYYY-MM.csv) for
+    the given dates, checked field by field: anything unexpected is left out."""
+    m = re.match(r"^(" + "|".join(map(re.escape, collectors)) + r")-([a-z0-9-]+)-\d{4}-\d{2}\.csv$", name)
+    if not m or m.group(2) not in status_files.JOBS:
+        return []
+    out = []
+    for r in csv.DictReader(io.StringIO(text)):
+        try:
+            if not DATE.match(r["date"]) or r["date"] not in dates or r["source"] not in active:
+                continue
+            n = {k: int(r[k]) for k in ("runs", "ok", "no_new", "failed")}
+        except (KeyError, TypeError, ValueError):
+            continue
+        if min(n.values()) < 0:
+            continue
+        out.append({"date": r["date"], "source": r["source"], "collector": m.group(1), **n})
+    return out
+
+
+def run_history(refs, collectors, active, now):
+    """{source: [{date, collector, runs, ok, no_new, failed}]}, newest day first, for the
+    last STRIP_DAYS days, from the daily counts files on the data branches."""
+    days = [(now - timedelta(days=d)).strftime("%Y-%m-%d") for d in range(STRIP_DAYS)]
+    months = {d[:7] for d in days}
+    rows = []
+    for ref in refs.values():
+        for name in branch_files(ref, "status/daily"):
+            if name.endswith(".csv") and name[-11:-4] in months:
+                rows += parse_daily(name, git("show", f"{ref}:status/daily/{name}"),
+                                    collectors, active, set(days))
+    out = {}
+    for r in sorted(rows, key=lambda r: (r["date"], r["collector"]), reverse=True):
+        out.setdefault(r.pop("source"), []).append(r)
+    return out
+
+
 # ---- status files ---------------------------------------------------------------------
 
 def status_snapshot(refs):
@@ -213,6 +283,8 @@ def build_payload(refs, now, built=None):
     window = defaults["expected_window_days"]
     months = sorted({(now - timedelta(days=d)).strftime("%Y-%m") for d in range(window + 1)})
     snapshot, bad = status_snapshot(refs)
+    active = {s["id"] for s in data["source"] if s["status"] == "active"}
+    history = run_history(refs, list(data["collectors"]), active, now)
     out_sources = []
     for src in data["source"]:
         entry = {"id": src["id"], "name": src["name"], "kind": src["kind"], "status": src["status"]}
@@ -220,7 +292,8 @@ def build_payload(refs, now, built=None):
             out_sources.append(entry)
             continue
         for k in ("stored_at", "collectors", "cadence", "retention_at_source", "recoverable",
-                  "warn_after", "alert_after", "unit_silent_after", "expected"):
+                  "warn_after", "alert_after", "unit_silent_after", "expected", "value_units",
+                  "event_units"):
             if k in src:
                 entry[k] = src[k]
         times, names = readings(src["id"], refs, months)
@@ -230,6 +303,8 @@ def build_payload(refs, now, built=None):
                  for u in sorted(names, key=lambda u: names[u])]
         entry["units"] = units
         entry["newest_reading"] = newest.strftime("%Y-%m-%d %H:%M") if newest else None
+        entry["since"] = collected_since(src.get("stored_at", ""), refs)
+        entry["history"] = history.get(src["id"], [])
         out_sources.append(entry)
     meta = {"timezone": "AEST (UTC+10)", "now": now.strftime("%Y-%m-%d %H:%M"),
             "window_days": window, "strip_days": STRIP_DAYS,
