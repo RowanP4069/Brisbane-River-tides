@@ -67,6 +67,10 @@ The full BoM series for gauge 540063 (Brisbane River at Colleges Crossing) from 
 - Kept exactly as BoM shows them, including repeated times and one-off spikes (e.g. 1.79 m among 0.99 m readings on 2026-11-05 10:57); users filter those. A flat 0.59 m is the gauge's floor: the water is at or below it.
 - The 2026-11-01 to 2026-11-15 16:50 rows match the web table read on 2026-11-17 reading for reading from 2026-11-04 (the table no longer goes back further).
 
+### `status/`: collection status (roadmap item 17)
+
+Written by each collector job in the same commit as its data: `status/<collector>-<job>.json` holds the latest run (per source: result `ok`, `no_new` or `failed`, readings fetched, new or changed, newest reading; per step: `ok` or `failed`, with an error class: `network`, `timeout`, `source_format`, `git_pull`, `git_push` or `other`), and `status/daily/<collector>-<job>-YYYY-MM.csv` counts runs per source per day (`runs, ok, no_new, failed`; the `run` row is the whole run). Collectors: `github_actions`, `local_timer` (the 15-minute schedule outside GitHub; quiet runs update its status at most hourly, failures at once). Written by `status.py` on the main branch from a fixed allowlist: no free text. A failed push shows as `previous_push` in the next run's file.
+
 ## Licence and attribution
 
 The BCC, MSQ and storm tide sources are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files here are unchanged copies, merged by date, except that for the storm tide gauges the residual column (measured minus predicted) and empty slots are left out.
