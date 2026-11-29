@@ -447,6 +447,9 @@ def build_payload(frames, pts, h, bar_msl, step_min, stations, full_bar, hours,
             "msl_m": pts.msl_m.round(3).tolist(),
             # Guesswork page only (item 29): points whose ratios are guessed below Kholo.
             **({"guess_ratio": pts.guess_ratio.astype(bool).tolist()} if "guess_ratio" in pts else {}),
+            **({"guess_lag": pts.guess_lag.astype(bool).tolist()} if "guess_lag" in pts else {}),
+            # Item 33: each point's LAT in m AHD (the m AHD view).
+            **({"lat_ahd_m": pts.lat_ahd_m.round(4).tolist()} if "lat_ahd_m" in pts else {}),
         },
         # heights[frame][point]
         "heights": np.round(h, 3).tolist(),
@@ -493,14 +496,33 @@ def load_guesses(path):
     return g.set_index("id", drop=False)
 
 
+def lag_above_kholo(guesses, km, from_km):
+    """Guessed lag at km above from_km (Kholo Creek), roadmap item 27: G-lag at Kholo,
+    then the G-lag-<place> rows above Kholo (e.g. G-lag-colleges-crossing), linear in km
+    between them and carried on beyond the last one at the same rate as the last stretch
+    (Rowan's choice, 2026-11-29; about 177 min at the weir ruin). Shared by the Guesswork
+    page and compare_gauges.py (Colleges Crossing 'vs guess')."""
+    rows = guesses[guesses.id.str.startswith("G-lag-")]
+    rows = rows[rows.km.astype(float) > from_km + 1e-9].sort_values("km")
+    xs = [from_km] + rows.km.astype(float).tolist()
+    ys = [float(guesses.loc["G-lag", "value"])] + rows.value.astype(float).tolist()
+    km = np.asarray(km, float)
+    out = np.interp(km, xs, ys)
+    if len(xs) > 1:                     # beyond the last place: the last stretch's rate
+        rate = (ys[-1] - ys[-2]) / (xs[-1] - xs[-2])
+        out = np.where(km > xs[-1], ys[-1] + rate * (km - xs[-1]), out)
+    return out
+
+
 def apply_guess_lag_ratio(pts, guesses, from_km):
-    """Points above from_km (Kholo Creek) take G-lag, G-ratio-spring and G-ratio-neap
+    """Points above from_km (Kholo Creek) take the guessed lag (lag_above_kholo: G-lag at
+    Kholo rising to G-lag-colleges-crossing, item 27), G-ratio-spring and G-ratio-neap
     (the ratio follows the size of each tide, as below Kholo; item 29). Their MSL stays
     at Kholo Creek's (add_corrections holds the last station's value), so their heights
     are on Kholo Creek's LAT. ratio (shown on the page) is the mean of the two."""
     above = pts.chainage_km > from_km + 1e-9
     rs, rn = (float(guesses.loc[f"G-ratio-{k}", "value"]) for k in ("spring", "neap"))
-    pts.loc[above, "lag_min"] = float(guesses.loc["G-lag", "value"])
+    pts.loc[above, "lag_min"] = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
     pts.loc[above, "ratio_spring"], pts.loc[above, "ratio_neap"] = rs, rn
     pts.loc[above, "ratio"] = (rs + rn) / 2
     return pts
@@ -544,6 +566,60 @@ def guess_ratio_table(guesses, st):
     return float(below.chainage_km.iloc[-1]), float(above.chainage_km.iloc[0]), table
 
 
+def guess_lag_table(guesses, st):
+    """The guessed lags below Kholo (roadmap item 32), or None.
+
+    Rows G-lag-<place> in guesses.csv, each with the place's km (measured at council
+    gauges). They replace MSQ's lags between the MSQ station just below the first and
+    the one just above the last (lo_km, hi_km: Tennyson and Wacol); stations between
+    (Indooroopilly, Seventeen Mile Rocks, whose published lags run backwards) are skipped.
+    Returns (lo_km, hi_km, table of chainage_km and lag_min, mouth to upstream).
+    """
+    rows = guesses[guesses.id.str.startswith("G-lag-")]
+    if rows.km.isna().any():
+        raise SystemExit("guesses.csv: every G-lag-<place> row needs a km")
+    # Places above the last station (Kholo Creek) belong to the guesses above it
+    # (lag_above_kholo, item 27), not to this reach.
+    rows = rows[rows.km.astype(float) < st.chainage_km.max() - 1e-9]
+    if rows.empty:
+        return None
+    a = pd.DataFrame({"chainage_km": rows.km.astype(float), "lag_min": rows.value.astype(float)}).sort_values("chainage_km")
+    below = st[st.chainage_km < a.chainage_km.min() - 1e-9]
+    above = st[st.chainage_km > a.chainage_km.max() + 1e-9]
+    if below.empty or above.empty:
+        raise SystemExit("guesses.csv: guessed lags need an MSQ station below and above them")
+    ends = pd.concat([below.iloc[[-1]], above.iloc[[0]]])[["chainage_km", "lag_min"]]
+    table = pd.concat([ends, a]).sort_values("chainage_km").reset_index(drop=True)
+    return float(below.chainage_km.iloc[-1]), float(above.chainage_km.iloc[0]), table
+
+
+def apply_guess_lags(pts, guesses, st):
+    """Points strictly between the guessed-lag reach's end stations take the guessed
+    lags (guess_lag_table), interpolated along the river. Adds pts.guess_lag. Returns
+    (pts, [lo_km, hi_km] or None)."""
+    t = guess_lag_table(guesses, st)
+    pts["guess_lag"] = False
+    if t is None:
+        return pts, None
+    lo, hi, table = t
+    inside = (pts.chainage_km > lo + 1e-9) & (pts.chainage_km < hi - 1e-9)
+    pts.loc[inside, "lag_min"] = np.interp(pts.chainage_km[inside], table.chainage_km, table.lag_min)
+    pts["guess_lag"] = inside
+    return pts, [lo, hi]
+
+
+def lat_in_ahd(pts, st, guesses, from_km):
+    """Each point's local LAT in m AHD (roadmap item 33), for the Guesswork page's m AHD
+    view: minus stations.csv lat_below_ahd_m (the six MSQ survey marks, docs/
+    data-sources.md), linear in km between marks (a guess between them), and G-datum
+    above from_km (Kholo Creek), whose heights are on Kholo's LAT."""
+    m = st.dropna(subset=["lat_below_ahd_m"]) if "lat_below_ahd_m" in st else st.iloc[:0]
+    if len(m) < 2:
+        raise SystemExit("stations.csv: lat_below_ahd_m needs at least two survey marks")
+    v = -np.interp(pts.chainage_km, m.chainage_km, m.lat_below_ahd_m)
+    return np.where(pts.chainage_km > from_km + 1e-9, float(guesses.loc["G-datum", "value"]), v)
+
+
 def apply_guess_ratios(pts, guesses, st):
     """Points strictly between the guessed reach's end stations take the guessed spring
     and neap ratios (guess_ratio_table), interpolated along the river as the stations'
@@ -562,7 +638,7 @@ def apply_guess_ratios(pts, guesses, st):
     return pts, [lo, hi]
 
 
-def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None):
+def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None, lag_reach=None):
     """What the template needs to draw the guess reach (DATA.sandbox).
 
     floors: gravel-run crests (G-floor-*). Above a crest's km the guess height is the
@@ -611,6 +687,8 @@ def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None):
     return {"from_km": from_km, "to_km": to_km,
             # Item 29: the reach below Kholo where the ratios are guessed, [lo, hi] km.
             "ratio_reach": ratio_reach,
+            # Item 32: the reach below Kholo where the lags are guessed, [lo, hi] km.
+            "lag_reach": lag_reach,
             "datum_ahd": float(guesses.loc["G-datum", "value"]),
             "guesses": rows, "floors": sorted(floors, key=lambda f: f["km"]),
             "places": sorted(places, key=lambda p: p["chainage_km"]),
@@ -763,10 +841,12 @@ def main():
 
     pts = sample_centreline(args.centreline, args.spacing_km, end_km)
     pts = add_corrections(pts, st)
-    ratio_reach = None
+    ratio_reach = lag_reach = None
     if args.sandbox:
         pts = apply_guess_lag_ratio(pts, guesses, kholo_km)
         pts, ratio_reach = apply_guess_ratios(pts, guesses, st)
+        pts, lag_reach = apply_guess_lags(pts, guesses, st)
+        pts["lat_ahd_m"] = lat_in_ahd(pts, st, guesses, kholo_km)
     bris_end_km = float(pts.chainage_km.max())
     labels = [dict(s, river=0, path_km=s["chainage_km"]) for s in station_labels(st, args.centreline)]
     river_list = [{"id": rivers.DEFAULT, "name": rivers.load()[rivers.DEFAULT]["name"],
@@ -803,7 +883,7 @@ def main():
                                          for i, rv in enumerate(river_list)}))
     if args.sandbox:
         obs = rivers.only(pd.read_csv(DATA / "observations.csv", dtype=str).fillna(""))
-        payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach)
+        payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach, lag_reach)
         payload["sandbox"]["head"] = head_chart(full, bar_msl, st, features, obs, end_km)
     write_html(payload, args.template, args.out)
     print("Wrote", args.out)

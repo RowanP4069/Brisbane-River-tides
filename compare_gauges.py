@@ -165,16 +165,18 @@ def guess_gauge(stations):
     and G-ratio-neap,
     and Kholo Creek's MSL (heights on Kholo Creek's LAT), as river_tides.py --sandbox.
     There are no published lags here. G-floor-cc (0.75 m above Kholo LAT, about
-    -0.35 m AHD by G-datum) lies below the gauge's own 0.59 m floor, so it is not
+    -0.19 m AHD by G-datum) lies below the gauge's own 0.59 m floor, so it is not
     applied: it would only change predictions where the readings are left out anyway."""
-    from river_tides import load_guesses
+    from river_tides import lag_above_kholo, load_guesses
     gs = load_guesses(DATA / "guesses.csv")
     fe = pd.read_csv(DATA / "features.csv").set_index("feature_id")
     kholo = stations.iloc[-1]                      # the last station upstream
+    km = float(fe.loc[GUESS_FEATURE, "km"])
     return {"sensor_id": GUESS_GAUGE, "short": "Colleges Crossing",
             "name": "Colleges Crossing (BoM 540063)",
-            "chainage_km": float(fe.loc[GUESS_FEATURE, "km"]),
-            "lag_min": float(gs.loc["G-lag", "value"]),
+            "chainage_km": km,
+            # The Guesswork page's lag here (item 27: G-lag rising to G-lag-colleges-crossing).
+            "lag_min": float(lag_above_kholo(gs, km, float(kholo.chainage_km))),
             "ratio": (float(gs.loc["G-ratio-spring", "value"]) + float(gs.loc["G-ratio-neap", "value"])) / 2,
             "ratio_spring": float(gs.loc["G-ratio-spring", "value"]),
             "ratio_neap": float(gs.loc["G-ratio-neap", "value"]),

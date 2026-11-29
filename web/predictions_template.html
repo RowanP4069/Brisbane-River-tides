@@ -83,8 +83,8 @@
   <nav class="pages"><a href="index.html" aria-current="page">Height predictions</a><a href="gauges.html">Gauges (measured)</a><a href="compare.html">Measured vs predicted</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="guesswork.html" title="Guesswork: Kholo Creek to the weir ruin (sandbox)">Guesses</a><a href="status.html">Data status</a></nav>
   <p id="sandboxBanner" hidden>Sandbox. Guesses, not predictions. Above Kholo Creek every height here comes
     from a named, dated guess (listed at the bottom of the page), not from published tide figures. Lower down, in
-    the shaded reach where the bars are pale and hatched, the height ratios are our own, measured at the council
-    gauges, in place of MSQ's.</p>
+    the shaded reaches where the bars are pale and hatched, the height ratios and lags are our own, measured at the
+    council gauges, in place of MSQ's.</p>
   <h1 id="title">Brisbane River tide height predictions: Brisbane Bar to Kholo Creek, and up the Bremer River to Warrego Highway Bridge</h1>
   <span class="sub" id="subtitle"></span>
 </header>
@@ -288,7 +288,9 @@ const GUESS = P.chainage_km.map(km => !!SB && km > SB.from_km + 1e-9);
 // (SB.ratio_reach); their lag and MSL are MSQ's, so heights are on local LAT as usual.
 // Drawn pale and hatched like the guesses above Kholo (PALE).
 const GUESS_R = P.guess_ratio || P.chainage_km.map(() => false);
-const PALE = GUESS.map((g, p) => g || GUESS_R[p]);
+// Item 32: points below Kholo whose lags are our own guesses (SB.lag_reach).
+const GUESS_L = P.guess_lag || P.chainage_km.map(() => false);
+const PALE = GUESS.map((g, p) => g || GUESS_R[p] || GUESS_L[p]);
 // FLOOR[p]: the highest guessed crest below point p, or -Infinity (none).
 const FLOOR = P.chainage_km.map(km => !SB ? -Infinity
   : Math.max(-Infinity, ...SB.floors.filter(fl => km > fl.km + 1e-9).map(fl => fl.crest_m)));
@@ -342,6 +344,14 @@ const BASES = {
   msl: { label: "m relative to local MSL", f: (fr, p) => H[fr][p] - P.msl_m[p] },
   min: { label: "", f: (fr, p) => H[fr][p] - localMin[p] },
 };
+// Item 33, Guesswork page only: heights in m AHD, each point's LAT taken from the MSQ
+// survey marks (guessed between them) and G-datum above Kholo (P.lat_ahd_m).
+if (P.lat_ahd_m) {
+  BASES.ahd = { label: "m AHD (survey marks)", f: (fr, p) => H[fr][p] + P.lat_ahd_m[p] };
+  const o = document.createElement("option");
+  o.value = "ahd"; o.textContent = "m AHD (survey marks, guessed between)";
+  document.getElementById("base").appendChild(o);
+}
 
 // Compute the window starting at startMs, and everything derived from it.
 function setWindow(startMs, hours) {
@@ -502,7 +512,8 @@ function fmtTime(iso) {
   return d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }) + " " + iso.slice(11, 16);
 }
 function renderSubtitle() {
-  const rr = SB && SB.ratio_reach ? `; ratios guessed from km ${SB.ratio_reach[0]} to ${SB.ratio_reach[1]}` : "";
+  const rr = (SB && SB.ratio_reach ? `; ratios guessed from km ${SB.ratio_reach[0]} to ${SB.ratio_reach[1]}` : "")
+    + (SB && SB.lag_reach ? `; lags guessed from km ${SB.lag_reach[0]} to ${SB.lag_reach[1]}` : "");
   $("subtitle").textContent = `${SB ? `Predicted to Kholo Creek (km ${SB.from_km}${rr}), guessed above it` : "Predicted"}, `
     + `${fmtTime(TIMES[0])} to ${fmtTime(TIMES[NF - 1])} AEST, `
     + `${NF} frames every ${STEP_MIN} min, bars every ${SPACING_M} m`;
@@ -700,7 +711,7 @@ function tipText(f, p) {
       + guessText(f, p) + "\n"
       + `rate ${rate[f][p] >= 0 ? "+" : ""}${rate[f][p].toFixed(2)} m/h`;
   }
-  return `${riverPrefix(P.river[p])}km ${P.chainage_km[p].toFixed(1)}  (lag ${P.lag_min[p].toFixed(0)} min, `
+  return `${riverPrefix(P.river[p])}km ${P.chainage_km[p].toFixed(1)}  (${GUESS_L[p] ? "GUESSED lag" : "lag"} ${P.lag_min[p].toFixed(0)} min, `
     + `${GUESS_R[p] ? "GUESSED ratio" : "ratio"} ${ratioText(p)})\n`
     + `${H[f][p].toFixed(2)} m above local LAT   ${(H[f][p] - P.msl_m[p]).toFixed(2)} m vs MSL\n`
     + `rate ${rate[f][p] >= 0 ? "+" : ""}${rate[f][p].toFixed(2)} m/h   slope ${slope[f][p] >= 0 ? "+" : ""}${slope[f][p].toFixed(0)} mm/km`;
@@ -751,11 +762,13 @@ function drawProfile() {
   ctx.clearRect(0, 0, W, Ht);
   ctx.font = FONT;              // set every draw: resizing the canvas resets the context
 
-  // Lag-reversed reach
-  ctx.fillStyle = "rgba(230,160,40,.12)";
-  ctx.fillRect(X(LAG_REVERSED[0]), PAD.t, X(LAG_REVERSED[1]) - X(LAG_REVERSED[0]), Ht - PAD.t - PAD.b);
-  ctx.fillStyle = "#8a4b00"; ctx.textAlign = "center";
-  ctx.fillText("lag reversed", X((LAG_REVERSED[0] + LAG_REVERSED[1]) / 2), PAD.t + 10);
+  // Lag-reversed reach (MSQ's lags; not where the Guesswork page guesses them, item 32)
+  if (!(SB && SB.lag_reach)) {
+    ctx.fillStyle = "rgba(230,160,40,.12)";
+    ctx.fillRect(X(LAG_REVERSED[0]), PAD.t, X(LAG_REVERSED[1]) - X(LAG_REVERSED[0]), Ht - PAD.t - PAD.b);
+    ctx.fillStyle = "#8a4b00"; ctx.textAlign = "center";
+    ctx.fillText("lag reversed", X((LAG_REVERSED[0] + LAG_REVERSED[1]) / 2), PAD.t + 10);
+  }
   // A branch's path: a dashed line at the confluence; the branch is to its left.
   if (state.path > 0) {
     const xc = X(RIVERS[state.path].confluence_km);
@@ -770,14 +783,16 @@ function drawProfile() {
     ctx.fillRect(X(KM_MAX), PAD.t, X(SB.from_km) - X(KM_MAX), Ht - PAD.t - PAD.b);
     ctx.fillStyle = "#6b4a00"; ctx.textAlign = "center";
     ctx.fillText("guesses", X((SB.from_km + KM_MAX) / 2), PAD.t + 10);
-    // Item 29: the reach below Kholo with guessed ratios.
-    if (SB.ratio_reach) {
-      const [lo, hi] = SB.ratio_reach, xa = X(lo), xb = X(hi);
+    // Items 29 and 32: the reaches below Kholo with guessed ratios and guessed lags
+    // (they overlap, but their middles are far enough apart for both labels on one line).
+    [[SB.ratio_reach, "guessed ratios", 10], [SB.lag_reach, "guessed lags", 10]].forEach(([r, text, dy]) => {
+      if (!r) return;
+      const [lo, hi] = r, xa = X(lo), xb = X(hi);
       ctx.fillStyle = "rgba(240,200,110,.18)";
       ctx.fillRect(Math.min(xa, xb), PAD.t, Math.abs(xb - xa), Ht - PAD.t - PAD.b);
-      ctx.fillStyle = "#6b4a00";
-      ctx.fillText("guessed ratios", X((lo + hi) / 2), PAD.t + 10);
-    }
+      ctx.fillStyle = "#6b4a00"; ctx.textAlign = "center";
+      ctx.fillText(text, X((lo + hi) / 2), PAD.t + dy);
+    });
   }
 
   // Gridlines and y labels
@@ -1178,7 +1193,8 @@ function markText() {
       + ` · highest ${H[hi][p].toFixed(2)} m ${fmtDayTime(TIMES[hi])}${edge(hi)}`
       + ` · lowest ${H[lo][p].toFixed(2)} m${HELD[lo][p] ? " (run crest)" : ` ${fmtDayTime(TIMES[lo])}${edge(lo)}`}`;
   }
-  return `<b>${where}</b> · ${H[state.frame][p].toFixed(2)} m above LAT${GUESS_R[p] ? " (guessed ratio)" : ""}, ${trend}`
+  const gw = [GUESS_L[p] && "lag", GUESS_R[p] && "ratio"].filter(Boolean).join(" and ");
+  return `<b>${where}</b> · ${H[state.frame][p].toFixed(2)} m above LAT${gw ? ` (guessed ${gw})` : ""}, ${trend}`
     + ` · highest ${H[hi][p].toFixed(2)} m ${fmtDayTime(TIMES[hi])}${edge(hi)}`
     + ` · lowest ${H[lo][p].toFixed(2)} m ${fmtDayTime(TIMES[lo])}${edge(lo)}`;
 }
