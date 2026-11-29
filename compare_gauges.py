@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Compare measured water levels with the model's predictions: the compare.html page.
+"""Compare measured water levels, the predictions and the guesses: the Comparisons page
+(compare.html).
 
 Reads the readings collect_gauges.py saves on the gauge-data branch, works out what
-river_tides.py predicts at each gauge for the same times, and reports how well they
-agree, as a page (compare.html on the website) where any period can be picked, plus a
-printed summary and CSVs. The results feed roadmap decisions 4 (separate HW/LW lags)
+river_tides.py predicts at each gauge for the same times, and what the Guesswork page's
+model (river_tides.py --sandbox) guesses there, and reports how well they agree, as a
+page (compare.html on the website) where any period and any two of the three can be
+picked (roadmap item 30: measured vs predicted, measured vs guesses, guesses vs
+predicted), plus a printed summary and CSVs. The results feed roadmap decisions 4 (separate HW/LW lags)
 and 5 (ratio varying spring <-> neap); nothing here changes the model.
 
 Python does all the fitting, once, over all the readings: the datum offset, gauge
@@ -47,10 +50,23 @@ Gauge floors: some gauges seem unable to read below a level (sensor dry at low
 water?). find_floor detects it; readings near it and the low waters it hides are
 left out, and the floor is reported.
 
+Guesses (item 30): measured vs guesses is the same comparison with the guess model,
+its datum offset fitted separately. Where the guesses are MSQ's figures (the Bar, Goodna,
+Moggill) the results are the measured vs predicted ones. Each gauge carries the guesses
+behind its guess model and their not_a_test_on days, so the page can mark a period
+in-sample. Guesses vs predicted uses no readings: both models every GP_STEP_MIN minutes
+over the readings' whole days, and each predicted high and low water paired with the
+guess model's (analyse_gp). Colleges Crossing has no prediction, so it is in measured vs
+guesses only.
+
 Writes (output/ is not committed):
-  output/compare.html          the page (web/compare_template.html with the data inlined)
-  output/compare/summary.csv   the summary table, over all the readings used
-  output/compare/events.csv    every matched high and low water
+  output/compare.html                the page (web/compare_template.html with the data inlined)
+  output/compare/summary.csv         measured vs predicted, over all the readings used
+  output/compare/events.csv          every matched high and low water, measured vs predicted
+  output/compare/summary_guess.csv   measured vs guesses (Colleges Crossing included)
+  output/compare/events_guess.csv
+  output/compare/summary_gp.csv      guess - predicted (gauges where they differ)
+  output/compare/events_gp.csv
 
 Usage:
   git fetch origin gauge-data          # get the latest readings first
@@ -74,9 +90,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, add_corrections, heights, load_bars, range_payload,
-                         load_stations, to_json, write_html)
+from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, _bracket, add_corrections, apply_guess_lag_ratio,
+                         apply_guess_lags, apply_guess_ratios, guess_lag_table, guess_ratio_table, heights,
+                         lat_in_ahd, load_bars, load_guesses, load_stations, range_payload, to_json, write_html)
 import rivers
+
+# The three pairs the page can compare (item 30): measured vs predicted, measured vs
+# guesses, guesses vs predicted. The first named is A in 'A - B'.
+PAIRS = {"mp": "measured vs predicted", "mg": "measured vs guesses", "gp": "guesses vs predicted"}
 
 BAR_GAUGE = "046046A"           # MSQ station number for Brisbane Bar (collect_gauges.py)
 
@@ -94,10 +115,12 @@ FLOOR_GAP_MIN = 180  # a silence at least this long...
 FLOOR_MIN_TIMES = 2  # ...ending at the same level, this many times, means a floor
 FLOOR_MARGIN_M = 0.05  # readings within this of the floor are left out
 
+GP_STEP_MIN = 5      # guesses vs predicted: heights compared every this many minutes
+
 REF = pd.Timestamp("2026-01-01")    # times become minutes since this, for the fits
 
 # Colleges Crossing (BoM 540063, km 83.81), above Kholo Creek: compared with the
-# Guesswork page's GUESS there (data/guesses.csv), not with a prediction. Its readings
+# Guesswork page's GUESS there (data/guesses.csv) only; there is no prediction. Its readings
 # are m AHD (gauge zero 0.00 AHD). bom-filled/ holds the full series from BoM's web
 # table, bom/ the 15-minute FTP collection.
 GUESS_GAUGE = "540063"
@@ -139,51 +162,89 @@ def read_branch(ref, folder):
     return df.drop(columns="time_aest").sort_values(["gauge", "time"])
 
 
-def gauge_list(stations):
-    """The Bar plus the council gauges, with the model's lag, ratio and MSL at each,
-    and the published HW and LW lags interpolated the same way (for comparison only)."""
+def gauge_list(stations, guesses):
+    """Every gauge compared, mouth to upstream, with both models at each (item 30).
+
+    Returns (meta, pred, guess): meta has sensor_id, short, name, chainage_km, datum,
+    the published HW and LW lags interpolated as the model's lag is (for comparison
+    only; NaN above Kholo Creek) and the guess-page details below; pred and guess have
+    MODEL_COLS for the predictions page's model and the Guesswork page's, worked out
+    with the pages' own functions (add_corrections, then apply_guess_lag_ratio,
+    apply_guess_ratios and apply_guess_lags), in the same row order. pred is NaN above
+    Kholo Creek, where there are no predictions (Colleges Crossing).
+
+    meta also gets: same (the guesses equal the predictions here), guess_ids (the rows
+    of guesses.csv behind the guess model here), in_sample (their not_a_test_on days,
+    as [first, last] runs) and lat_ahd_m / lat_ahd_src (the Guesswork page's m AHD of
+    this place's LAT: 'survey mark', 'interpolated' between marks, or 'G-datum').
+    G-floor-cc (0.75 m above Kholo LAT, about -0.19 m AHD by G-datum) lies below
+    Colleges Crossing's own 0.59 m floor, so it is not applied: it would only change
+    the model where the readings are left out anyway."""
     g = rivers.only(pd.read_csv(DATA / "gauges.csv", dtype={"sensor_id": str}))
-    bar = pd.DataFrame([{"sensor_id": BAR_GAUGE, "short": "Bar", "name": "Brisbane Bar",
-                         "chainage_km": 0.0}])
-    g = pd.concat([bar, g[["sensor_id", "short", "name", "chainage_km"]]],
-                  ignore_index=True)
-    add_corrections(g, stations)
-    for col in ["lag_hw_min", "lag_lw_min"]:
-        g[col] = np.interp(g.chainage_km, stations.chainage_km, stations[col])
-    g["datum"] = np.where(g.sensor_id == BAR_GAUGE, "LAT", "AHD")
-    b = pd.DataFrame(BOM_GAUGES)
-    add_corrections(b, stations)
-    for col in ["lag_hw_min", "lag_lw_min"]:
-        b[col] = np.interp(b.chainage_km, stations.chainage_km, stations[col])
-    g = pd.concat([g, b], ignore_index=True).sort_values("chainage_km", kind="stable")
-    g["guess"] = False
-    return pd.concat([g, pd.DataFrame([guess_gauge(stations)])], ignore_index=True)
-
-
-def guess_gauge(stations):
-    """Colleges Crossing, with the Guesswork page's guesses for it: G-lag, G-ratio-spring
-    and G-ratio-neap,
-    and Kholo Creek's MSL (heights on Kholo Creek's LAT), as river_tides.py --sandbox.
-    There are no published lags here. G-floor-cc (0.75 m above Kholo LAT, about
-    -0.19 m AHD by G-datum) lies below the gauge's own 0.59 m floor, so it is not
-    applied: it would only change predictions where the readings are left out anyway."""
-    from river_tides import lag_above_kholo, load_guesses
-    gs = load_guesses(DATA / "guesses.csv")
     fe = pd.read_csv(DATA / "features.csv").set_index("feature_id")
-    kholo = stations.iloc[-1]                      # the last station upstream
-    km = float(fe.loc[GUESS_FEATURE, "km"])
-    return {"sensor_id": GUESS_GAUGE, "short": "Colleges Crossing",
-            "name": "Colleges Crossing (BoM 540063)",
-            "chainage_km": km,
-            # The Guesswork page's lag here (item 27: G-lag rising to G-lag-colleges-crossing).
-            "lag_min": float(lag_above_kholo(gs, km, float(kholo.chainage_km))),
-            "ratio": (float(gs.loc["G-ratio-spring", "value"]) + float(gs.loc["G-ratio-neap", "value"])) / 2,
-            "ratio_spring": float(gs.loc["G-ratio-spring", "value"]),
-            "ratio_neap": float(gs.loc["G-ratio-neap", "value"]),
-            "msl_m": float(kholo.msl_m), "lag_hw_min": np.nan, "lag_lw_min": np.nan,
-            "datum": "AHD", "guess": True,
-            # G-datum: Kholo LAT in m AHD, so LAT lies -value below AHD.
-            "guess_lat_below_ahd_m": -float(gs.loc["G-datum", "value"])}
+    rows = [pd.DataFrame([{"sensor_id": BAR_GAUGE, "short": "Bar", "name": "Brisbane Bar",
+                           "chainage_km": 0.0, "datum": "LAT"}]),
+            g[["sensor_id", "short", "name", "chainage_km"]].assign(datum="AHD"),
+            pd.DataFrame(BOM_GAUGES),
+            pd.DataFrame([{"sensor_id": GUESS_GAUGE, "short": "Colleges Crossing",
+                           "name": "Colleges Crossing (BoM 540063)",
+                           "chainage_km": float(fe.loc[GUESS_FEATURE, "km"]), "datum": "AHD"}])]
+    meta = pd.concat(rows, ignore_index=True).sort_values("chainage_km", kind="stable").reset_index(drop=True)
+    kholo = float(stations.chainage_km.max())
+    above = meta.chainage_km > kholo + 1e-9
+    for col in ["lag_hw_min", "lag_lw_min"]:
+        meta[col] = np.where(above, np.nan, np.interp(meta.chainage_km, stations.chainage_km, stations[col]))
+    pred = add_corrections(meta[["chainage_km"]].copy(), stations)
+    guess = apply_guess_lag_ratio(pred.copy(), guesses, kholo)
+    guess, _ = apply_guess_ratios(guess, guesses, stations)
+    guess, _ = apply_guess_lags(guess, guesses, stations)
+    pred, guess = pred[MODEL_COLS].copy(), guess[MODEL_COLS].copy()
+    pred.loc[above, MODEL_COLS] = np.nan
+    meta["same"] = ~above & (np.abs(pred.to_numpy(float) - guess.to_numpy(float)) < 1e-12).all(axis=1)
+    meta["guess_ids"] = [[] if s else guesses_used(km, guesses, stations)
+                         for km, s in zip(meta.chainage_km, meta.same)]
+    meta["in_sample"] = [day_runs(sorted({d for i in ids for d in guesses.loc[i, "not_a_test_on"]}))
+                         for ids in meta.guess_ids]
+    meta["lat_ahd_m"] = lat_in_ahd(meta, stations, guesses, kholo)
+    marks = stations.dropna(subset=["lat_below_ahd_m"]).chainage_km.to_numpy(float)
+    meta["lat_ahd_src"] = ["G-datum" if a else "survey mark" if np.abs(marks - km).min() < 0.05 else "interpolated"
+                           for km, a in zip(meta.chainage_km, above)]
+    return meta, pred, guess
+
+
+def guesses_used(km, guesses, stations):
+    """ids of the guesses.csv rows behind the guess model at km: above Kholo Creek G-lag,
+    the G-lag-<place> rows above it, G-ratio-spring and G-ratio-neap; below it the
+    guessed ratios (item 29) and lags (item 32) on either side of km, as the model
+    interpolates between them (river_tides._bracket, as the item 35 table)."""
+    kholo = float(stations.chainage_km.max())
+    G = guesses[guesses.km.notna()]
+    if km > kholo + 1e-9:
+        return ["G-lag"] + [r.id for r in G.itertuples() if r.id.startswith("G-lag-") and float(r.km) > kholo] \
+            + ["G-ratio-spring", "G-ratio-neap"]
+    ids = []
+    rt = guess_ratio_table(guesses, stations)
+    if rt is not None and rt[0] + 1e-9 < km < rt[1] - 1e-9:
+        slugs = sorted((float(r.km), r.id[len("G-neap-"):]) for r in G.itertuples() if r.id.startswith("G-neap-"))
+        for s in _bracket(km, slugs):
+            ids += [f"G-neap-{s}", f"G-spring-{s}"]
+    lt = guess_lag_table(guesses, stations)
+    if lt is not None and lt[0] + 1e-9 < km < lt[1] - 1e-9:
+        lags = sorted((float(r.km), r.id) for r in G.itertuples()
+                      if r.id.startswith("G-lag-") and float(r.km) < kholo)
+        ids += _bracket(km, lags)
+    return ids
+
+
+def day_runs(days):
+    """Sorted 'YYYY-MM-DD' days as runs of consecutive days, [[first, last], ...]."""
+    out = []
+    for d in days:
+        if out and pd.Timestamp(d) - pd.Timestamp(out[-1][1]) == pd.Timedelta(days=1):
+            out[-1][1] = d
+        else:
+            out.append([d, d])
+    return out
 
 
 def bom_readings(ref):
@@ -354,10 +415,12 @@ def find_floor(mx, mh):
     return float(hits.max()) if len(hits) >= FLOOR_MIN_TIMES else None
 
 
-def analyse(row, readings, bar, bar_msl):
-    """Residuals, events and plot data for one gauge."""
+def analyse(row, model, readings, bar, bar_msl, guess=False):
+    """Residuals and events for one gauge against one model (model: the gauge's row of
+    pred or guess from gauge_list; guess: it is the guess model). Returns (summary,
+    events, the page's fit entry)."""
     r = readings[readings.gauge == row.sensor_id]
-    pts = pd.DataFrame([row])[MODEL_COLS]
+    pts = pd.DataFrame([model])[MODEL_COLS]
     times = pd.DatetimeIndex(r.time)
     pred = heights(bar, times, pts, bar_msl)[:, 0]
     meas = r.value_m.values
@@ -365,7 +428,7 @@ def analyse(row, readings, bar, bar_msl):
     # Colleges Crossing's floor is known (BoM: it reads nothing below 0.59 m), and a
     # long quiet spell in a fresh (e.g. 16 Nov, 0.89 -> 0.84 m over 5 h) would fool
     # find_floor, so it isn't detected there.
-    floor = GUESS_FLOOR_M if row.guess else find_floor(minutes(times), meas) if fit else None
+    floor = GUESS_FLOOR_M if row.sensor_id == GUESS_GAUGE else find_floor(minutes(times), meas) if fit else None
     # Readings at or near a floor are not real levels: leave them out of everything
     # except the plot.
     ok = meas > floor + FLOOR_MARGIN_M if floor is not None else np.ones(len(meas), bool)
@@ -381,14 +444,6 @@ def analyse(row, readings, bar, bar_msl):
     lowest = floor + FLOOR_MARGIN_M - offset if floor is not None else -np.inf
     ev = match_events(row.sensor_id, minutes(grid), grid_h, minutes(times)[ok], meas[ok],
                       offset, lowest)
-
-    def stats(kind, col):
-        s = ev[ev.kind == kind][col] if not ev.empty else pd.Series(dtype=float)
-        return s.mean(), s.std(), len(s)
-
-    hw_dt, hw_sd, n_hw = stats("HW", "dt_min")
-    lw_dt, lw_sd, n_lw = stats("LW", "dt_min")
-    rr = ev.range_ratio.dropna() if not ev.empty else pd.Series(dtype=float)
     summary = {
         "gauge": row.sensor_id, "short": row.short, "chainage_km": row.chainage_km,
         "datum": row.datum, "readings": len(r),
@@ -403,41 +458,127 @@ def analyse(row, readings, bar, bar_msl):
         "rms_m": float(np.sqrt(np.nanmean(resid ** 2))),
         "p95_abs_m": float(np.nanpercentile(np.abs(resid), 95)),
         "max_abs_m": float(np.nanmax(np.abs(resid))),
-        "n_hw": n_hw, "hw_dt_min": hw_dt, "hw_dt_sd": hw_sd,
-        "n_lw": n_lw, "lw_dt_min": lw_dt, "lw_dt_sd": lw_sd,
-        "hw_dh_m": stats("HW", "dh_m")[0], "lw_dh_m": stats("LW", "dh_m")[0],
-        "n_range": len(rr), "range_ratio": rr.mean(),
-        "model_lag_min": row.lag_min,
+        **(es := event_stats(ev)),
+        "model_lag_min": model.lag_min,
         "pub_hw_lag_min": row.lag_hw_min, "pub_lw_lag_min": row.lag_lw_min,
-        "meas_hw_lag_min": row.lag_min + hw_dt, "meas_lw_lag_min": row.lag_min + lw_dt,
-        # Colleges Crossing: compared with the guess; its G-datum beside the fitted value.
-        "guess": bool(row.guess),
-        "guess_lat_below_ahd_m": row.guess_lat_below_ahd_m if row.guess else np.nan,
+        "meas_hw_lag_min": model.lag_min + es["hw_dt_min"], "meas_lw_lag_min": model.lag_min + es["lw_dt_min"],
+        "guess": bool(guess),
+        # The Guesswork page's LAT in m AHD here (survey marks, G-datum above Kholo),
+        # beside the fitted value, for the guess model.
+        "guess_lat_below_ahd_m": -float(row.lat_ahd_m) if guess else np.nan,
     }
-    return summary, ev, page_gauge(row, times, meas, offset, floor, summary["step_cm"], ev)
+    return summary, ev, {"offset_m": offset, "ev": page_events(ev)}, (floor, summary["step_cm"])
 
 
-def page_gauge(row, times, meas, offset, floor, step_cm, ev):
-    """One gauge's entry in the page data: model values, fitted offset and floor, the
-    readings (minutes since REF as differences, whole mm), and the matched events.
+def event_stats(ev):
+    """Mean timing and height errors at high and low water, and the mean range ratio."""
+    def stats(kind, col):
+        s = ev[ev.kind == kind][col] if not ev.empty else pd.Series(dtype=float)
+        return s.mean(), s.std(), len(s)
+    hw_dt, hw_sd, n_hw = stats("HW", "dt_min")
+    lw_dt, lw_sd, n_lw = stats("LW", "dt_min")
+    rr = ev.range_ratio.dropna() if not ev.empty else pd.Series(dtype=float)
+    return {"n_hw": n_hw, "hw_dt_min": hw_dt, "hw_dt_sd": hw_sd,
+            "n_lw": n_lw, "lw_dt_min": lw_dt, "lw_dt_sd": lw_sd,
+            "hw_dh_m": stats("HW", "dh_m")[0], "lw_dh_m": stats("LW", "dh_m")[0],
+            "n_range": len(rr), "range_ratio": rr.mean()}
 
-    The page works out residuals and statistics for whichever window is chosen, from
-    these alone (the Stats block in web/compare_template.html; check_parity.py checks
-    it reproduces this script's summary over all the data).
+
+def analyse_gp(row, pred_m, guess_m, bar, bar_msl, a, b):
+    """Guesses vs predicted at one gauge (item 30): no readings, model against model,
+    over [a, b) (the readings' whole days). Differences are guess - predicted.
+
+    Heights: both models every GP_STEP_MIN minutes from a (the page's grid, which starts
+    on the chosen day). High and low water: each predicted one found as match_events
+    does (fit_extreme on the 1-minute curve), paired with the guess model's of the same
+    kind nearest in time (within MAX_SHIFT_MIN); timing to 0.1 min (as the page gets
+    it). Ranges as match_events."""
+    pp, pg = (pd.DataFrame([m])[MODEL_COLS] for m in (pred_m, guess_m))
+    t5 = pd.date_range(a, b, freq=f"{GP_STEP_MIN}min", inclusive="left")
+    d = heights(bar, t5, pg, bar_msl)[:, 0] - heights(bar, t5, pp, bar_msl)[:, 0]
+    margin = pd.Timedelta(hours=4)
+    grid = pd.date_range(a - margin, b + margin, freq="1min")
+    gx = minutes(grid)
+    hp, hg = heights(bar, grid, pp, bar_msl)[:, 0], heights(bar, grid, pg, bar_msl)[:, 0]
+    tg = turning_points(hg)
+    lo, hi = minutes([a])[0], minutes([b])[0]
+    rows = []
+    for i, kind in turning_points(hp):
+        if not lo <= gx[i] < hi:
+            continue
+        near = [j for j, k in tg if k == kind and abs(gx[j] - gx[i]) <= MAX_SHIFT_MIN]
+        if not near:
+            continue
+        j = min(near, key=lambda j: abs(gx[j] - gx[i]))
+        w = np.abs(gx - gx[i]) <= SEARCH_MIN
+        p = fit_extreme(gx[w], hp[w], kind)
+        w = np.abs(gx - gx[j]) <= SEARCH_MIN
+        q = fit_extreme(gx[w], hg[w], kind)
+        if p is None or q is None:
+            continue
+        rows.append({"gauge": row.sensor_id, "kind": kind, "pred_time": p[0], "meas_time": q[0],
+                     "dt_min": round(float(q[0] - p[0]), 1), "pred_h": p[1], "meas_h": q[1],
+                     "dh_m": q[1] - p[1]})
+    ev = pd.DataFrame(rows)
+    if not ev.empty:
+        prev = ev.shift(1)
+        ok = (prev.kind != ev.kind) & (ev.pred_time - prev.pred_time <= PAIR_MAX_H * 60)
+        ev["pred_range"] = np.where(ok, (ev.pred_h - prev.pred_h).abs(), np.nan)
+        ev["meas_range"] = np.where(ok, (ev.meas_h - prev.meas_h).abs(), np.nan)
+        ev["range_ratio"] = ev.meas_range / ev.pred_range
+        for col in ["pred_time", "meas_time"]:
+            ev[col] = REF + pd.to_timedelta(ev[col], unit="min")
+    summary = {"gauge": row.sensor_id, "short": row.short, "chainage_km": row.chainage_km,
+               "points": len(d), "rms_m": float(np.sqrt(np.mean(d ** 2))),
+               "p95_abs_m": float(np.percentile(np.abs(d), 95)), "max_abs_m": float(np.abs(d).max()),
+               **event_stats(ev),
+               "pred_lag_min": pred_m.lag_min, "guess_lag_min": guess_m.lag_min}
+    return summary, ev, {"ev": page_events(ev)}
+
+
+def page_events(ev):
+    """Matched high and low waters for the page: predicted time (whole minutes since
+    REF; the page counts an event in a window by it), kind, timing error, height error
+    (whole mm) and range ratio."""
+    e = ev if not ev.empty else pd.DataFrame(columns=["pred_time", "kind", "dt_min", "dh_m", "range_ratio"])
+    return {
+        "t": [int(round(x)) for x in minutes(e.pred_time)],
+        "kind": "".join(k[0] for k in e.kind),           # "H" / "L"
+        # Whole minutes against readings; 0.1 min between the models (already rounded).
+        "dt": [int(x) if float(x).is_integer() else float(x) for x in e.dt_min],
+        "dh_mm": [int(round(x * 1000)) for x in e.dh_m],
+        "rr": [None if np.isnan(x) else round(float(x), 4) for x in e.range_ratio],
+    }
+
+
+def model_entry(m):
+    """A model's values at a gauge for the page, full precision (so the page's heights
+    match heights() here), or None (no predictions above Kholo Creek)."""
+    if m is None or np.isnan(m.lag_min):
+        return None
+    return {k: float(m[k]) for k in MODEL_COLS}
+
+
+def page_gauge(row, pred_m, guess_m, times, meas, floor, step_cm, fits):
+    """One gauge's entry in the page data: both models, the readings (minutes since
+    REF as differences, whole mm), the floor, the guess details, and the fits per pair
+    (fits: {pair: {offset_m, ev}}; 'mg' left out where the guesses are the same as
+    the predictions, so the page reuses 'mp').
+
+    The page works out residuals and statistics for whichever window and pair are
+    chosen, from these alone (the Stats block in web/compare_template.html;
+    check_parity.py checks it reproduces this script's summaries over all the data).
     """
     t = np.round(minutes(times)).astype(int)
     mm = np.round(meas * 1000).astype(int)
     if np.abs(mm / 1000 - meas).max() > 1e-9:
         raise SystemExit(f"{row.sensor_id}: readings are not whole mm")
-    e = ev if not ev.empty else pd.DataFrame(columns=["pred_time", "kind", "dt_min",
-                                                      "dh_m", "range_ratio"])
     return {
         "id": row.sensor_id, "short": row.short, "name": row["name"],
         "km": round(float(row.chainage_km), 2), "datum": row.datum,
-        # Full precision, so the page's predictions match heights() here.
-        "lag_min": float(row.lag_min), "ratio": float(row.ratio), "msl_m": float(row.msl_m),
-        "ratio_spring": float(row.ratio_spring), "ratio_neap": float(row.ratio_neap),
-        "offset_m": offset,
+        "P": model_entry(pred_m), "G": model_entry(guess_m), "same": bool(row.same),
+        "guess_ids": list(row.guess_ids), "in_sample": row.in_sample,
+        "lat_ahd": {"v": round(float(row.lat_ahd_m), 3), "src": row.lat_ahd_src},
         "floor_m": floor,
         # Readings at or below this are left out (None: no floor).
         "floor_cut_m": floor + FLOOR_MARGIN_M if floor is not None else None,
@@ -445,19 +586,8 @@ def page_gauge(row, times, meas, offset, floor, step_cm, ev):
         # None where MSQ publishes none (above Kholo Creek).
         "pub_hw_lag_min": None if np.isnan(row.lag_hw_min) else float(row.lag_hw_min),
         "pub_lw_lag_min": None if np.isnan(row.lag_lw_min) else float(row.lag_lw_min),
-        # Compared with the Guesswork guess, not a prediction (Colleges Crossing).
-        "guess": bool(row.guess),
-        "guess_lat_below_ahd_m": float(row.guess_lat_below_ahd_m) if row.guess else None,
         "t0": int(t[0]), "dt": np.diff(t).tolist(), "mm": mm.tolist(),
-        "ev": {
-            # Predicted time of each high/low water, whole minutes since REF: the page
-            # counts an event in a window by this.
-            "t": [int(round(x)) for x in minutes(e.pred_time)],
-            "kind": "".join(k[0] for k in e.kind),           # "H" / "L"
-            "dt": [int(x) for x in e.dt_min],                 # whole minutes already
-            "dh_mm": [int(round(x * 1000)) for x in e.dh_m],
-            "rr": [None if np.isnan(x) else round(float(x), 4) for x in e.range_ratio],
-        },
+        "fits": fits,
     }
 
 
@@ -493,7 +623,20 @@ def print_summary(s):
               f"low water?); readings near it and the low waters below it are left out.")
 
 
-def build_payload(gauges_page, bar, bar_msl, readings, ref, built=None):
+def print_gp(s):
+    """Guesses vs predicted: the printout (differences are guess - predicted)."""
+    print(f"{'gauge':12} {'km':>5} {'rms':>5} {'p95':>5} {'max':>5}  {'HW dt (n)':>12} {'LW dt (n)':>12} "
+          f"{'HW dh':>6} {'LW dh':>6} {'range':>10}  {'lag: pred':>9} {'guess':>6}")
+    for _, r in s.iterrows():
+        print(f"{r.short:12} {r.chainage_km:5.1f} {r.rms_m:5.3f} {r.p95_abs_m:5.3f} {r.max_abs_m:5.3f}  "
+              f"{fmt(r.hw_dt_min, '+5.1f'):>5}±{fmt(r.hw_dt_sd, '<4.1f'):4} ({r.n_hw:d}) "
+              f"{fmt(r.lw_dt_min, '+5.1f'):>5}±{fmt(r.lw_dt_sd, '<4.1f'):4} ({r.n_lw:d}) "
+              f"{fmt(r.hw_dh_m, '+6.3f'):>6} {fmt(r.lw_dh_m, '+6.3f'):>6} "
+              f"{fmt(r.range_ratio, '5.3f'):>5} ({r.n_range:2d})  {r.pred_lag_min:9.1f} {r.guess_lag_min:6.1f}")
+    print("Guess minus predicted; gauges where the guesses are the predictions are left out.")
+
+
+def build_payload(gauges_page, bar, bar_msl, readings, ref, guesses, built=None):
     """Everything the page needs (becomes DATA in web/compare_template.html)."""
     first, last = readings.time.min(), readings.time.max()
     # The Bar series the page's model reads: the readings' span plus a day each side,
@@ -513,6 +656,13 @@ def build_payload(gauges_page, bar, bar_msl, readings, ref, built=None):
         "model": {"bar_start": b.index[0].strftime("%Y-%m-%dT%H:%M"), "bar_step_min": 10,
                   "bar_mm": bar_mm.tolist(), "bar_msl_m": bar_msl, **range_payload(b)},
         "gauges": gauges_page,
+        # The guesses behind the guess model at the gauges, for the page's tooltips.
+        "guesses": {i: {"value": float(guesses.loc[i, "value"]),
+                        "unit": "" if pd.isna(guesses.loc[i, "unit"]) else guesses.loc[i, "unit"],
+                        "place": guesses.loc[i, "place"], "status": guesses.loc[i, "status"],
+                        "not_a_test_text": guesses.loc[i, "not_a_test_text"]}
+                    for i in sorted({i for g in gauges_page for i in g["guess_ids"]})},
+        "pairs": PAIRS,
     }
 
 
@@ -528,7 +678,7 @@ def main():
     ap.add_argument("--template", default=str(HERE / "web" / "compare_template.html"),
                     help="page template with the /*__DATA__*/null marker (default: web/)")
     ap.add_argument("--csv-dir", default=str(HERE / "output" / "compare"),
-                    help="where to write summary.csv and events.csv (default: output/compare)")
+                    help="where to write summary*.csv and events*.csv (default: output/compare)")
     ap.add_argument("--json", help="also write the page data, plus this script's summary, "
                                    "to this JSON file (check_parity.py uses it)")
     ap.add_argument("--stamp", action="store_true",
@@ -538,7 +688,8 @@ def main():
     st = load_stations(DATA / "stations.csv")
     bar_msl = float(st.loc[st.chainage_km == 0, "msl_m"].iloc[0])
     bar = load_bars(sorted(DATA.glob("bar_*_10min.csv")))
-    gauges = gauge_list(st)
+    guesses = load_guesses(DATA / "guesses.csv")
+    meta, pred, guess = gauge_list(st, guesses)
 
     bar_readings = read_branch(args.ref, "msq_bar")
     # The Bar reads every minute; every 5th minute is plenty for the fits and the page,
@@ -554,33 +705,59 @@ def main():
     readings = readings[(readings.time >= bar.index[0] + pd.Timedelta(days=1)) &
                         (readings.time <= bar.index[-1] - pd.Timedelta(days=1))]
     readings = readings.dropna(subset=["value_m"])
+    # Guesses vs predicted is worked out over the readings' whole days, as the page's
+    # periods are.
+    day_a = readings.time.min().floor("D")
+    day_b = readings.time.max().floor("D") + pd.Timedelta(days=1)
 
-    summaries, events, page = [], [], []
-    for _, g in gauges.iterrows():
+    summaries = {k: [] for k in PAIRS}
+    events = {k: [] for k in PAIRS}
+    page = []
+    for i, g in meta.iterrows():
         if (readings.gauge == g.sensor_id).sum() < 50:
             print(f"{g.short}: too few readings, skipped")
             continue
-        s, ev, p = analyse(g, readings, bar, bar_msl)
-        summaries.append(s)
-        events.append(ev)
-        page.append(p)
-    if not summaries:
+        p_m, g_m = pred.loc[i], guess.loc[i]
+        has_pred = not np.isnan(p_m.lag_min)
+        fits = {}
+        if has_pred:
+            s, ev, fits["mp"], (floor, step) = analyse(g, p_m, readings, bar, bar_msl)
+            summaries["mp"].append(s)
+            events["mp"].append(ev)
+        if not g.same:
+            s, ev, fits["mg"], (floor, step) = analyse(g, g_m, readings, bar, bar_msl, guess=True)
+        else:                                   # where the same, the mp results stand
+            s = dict(s, guess=True, guess_lat_below_ahd_m=-float(g.lat_ahd_m))
+        summaries["mg"].append(s)
+        events["mg"].append(ev)
+        if has_pred and not g.same:
+            s, ev, fits["gp"] = analyse_gp(g, p_m, g_m, bar, bar_msl, day_a, day_b)
+            summaries["gp"].append(s)
+            events["gp"].append(ev)
+        r = readings[readings.gauge == g.sensor_id]
+        page.append(page_gauge(g, p_m if has_pred else None, g_m, pd.DatetimeIndex(r.time),
+                               r.value_m.values, floor, step, fits))
+    if not summaries["mp"]:
         raise SystemExit("No gauge has enough readings in that period.")
-    summary = pd.DataFrame(summaries)
-    print_summary(summary)
+    summary = {k: pd.DataFrame(v) for k, v in summaries.items()}
+    for k, label in PAIRS.items():
+        print(f"\n=== {label} ===")
+        (print_gp if k == "gp" else print_summary)(summary[k])
 
     out = Path(args.csv_dir)
     out.mkdir(parents=True, exist_ok=True)
-    summary.to_csv(out / "summary.csv", index=False, float_format="%.3f")
-    pd.concat(events, ignore_index=True).to_csv(out / "events.csv", index=False,
-                                                float_format="%.3f", date_format="%Y-%m-%d %H:%M")
+    for k, suffix in [("mp", ""), ("mg", "_guess"), ("gp", "_gp")]:
+        summary[k].to_csv(out / f"summary{suffix}.csv", index=False, float_format="%.3f")
+        e = [x for x in events[k] if not x.empty]
+        (pd.concat(e, ignore_index=True) if e else pd.DataFrame()).to_csv(
+            out / f"events{suffix}.csv", index=False, float_format="%.3f", date_format="%Y-%m-%d %H:%M")
 
     built = pd.Timestamp.now(tz=BRISBANE).tz_localize(None) if args.stamp else None
-    payload = build_payload(page, bar, bar_msl, readings, args.ref, built)
+    payload = build_payload(page, bar, bar_msl, readings, args.ref, guesses, built)
     write_html(payload, args.template, args.out)
-    print(f"\nWrote {args.out}, and summary.csv, events.csv in {out}")
+    print(f"\nWrote {args.out}, and summary*.csv, events*.csv in {out}")
     if args.json:
-        payload["summary"] = json.loads(summary.to_json(orient="records"))
+        payload["summary"] = {k: json.loads(v.to_json(orient="records")) for k, v in summary.items()}
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(to_json(payload))
         print("Wrote", args.json)

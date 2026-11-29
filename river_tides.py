@@ -527,7 +527,7 @@ def lag_above_kholo(guesses, km, from_km):
     then the G-lag-<place> rows above Kholo (e.g. G-lag-colleges-crossing), linear in km
     between them and carried on beyond the last one at the same rate as the last stretch
     (Rowan's choice, 2026-11-29; about 177 min at the weir ruin). Shared by the Guesswork
-    page and compare_gauges.py (Colleges Crossing 'vs guess')."""
+    page and compare_gauges.py (the guess model at Colleges Crossing, item 30)."""
     rows = guesses[guesses.id.str.startswith("G-lag-")]
     rows = rows[rows.km.astype(float) > from_km + 1e-9].sort_values("km")
     xs = [from_km] + rows.km.astype(float).tolist()

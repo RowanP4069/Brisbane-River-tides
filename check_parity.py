@@ -22,8 +22,10 @@ Run it after changing the model in either river_tides.py or the template.
 It also checks the report page (web/report_template.html): its heightAt(km, time), used
 for the verdict, must match river_tides.heights() at a spread of places and times.
 
-And it checks the measured-vs-predicted page (web/compare_template.html): run over all
-the readings, the page's Stats block must give the same statistics as compare_gauges.py.
+And it checks the Comparisons page (web/compare_template.html): run over all the
+readings, the page's Stats block must give the same statistics as compare_gauges.py, for
+each of its three pairs (measured vs predicted, measured vs guesses, guesses vs
+predicted; item 30).
 That part needs the gauge-data branch (git fetch origin gauge-data) and is skipped,
 with a note, without it.
 """
@@ -78,18 +80,28 @@ STATS_RUNNER = """
 const fs = require("fs");
 const DATA = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 eval(fs.readFileSync(process.argv[3], "utf8"));
-const out = {};
-for (const g of DATA.gauges) out[g.id] = windowStats(g, -Infinity, Infinity);
+// Guesses vs predicted is worked out over the readings' whole days, as in Python.
+const A = isoMs(DATA.meta.first_day + "T00:00"), B = isoMs(DATA.meta.last_day + "T00:00") + DAY_MS;
+const out = { mp: {}, mg: {}, gp: {} };
+for (const g of DATA.gauges) {
+  if (g.fits.mp) out.mp[g.id] = windowStats(g, "mp", -Infinity, Infinity);
+  out.mg[g.id] = windowStats(g, "mg", -Infinity, Infinity);
+  if (g.fits.gp) out.gp[g.id] = gpStats(g, A, B);
+}
 process.stdout.write(JSON.stringify(out));
 """
 
 # Allowed differences, page vs Python. Events reach the page rounded: heights to 1 mm,
 # range ratios to 4 decimals. Everything else is the same arithmetic.
 STATS_TOL = {"hw_dh_m": 0.0005, "lw_dh_m": 0.0005, "range_ratio": 0.0001}
-STATS_KEYS = ["readings", "bar_mean_resid_m", "rms_m", "p95_abs_m", "max_abs_m",
-              "n_hw", "hw_dt_min", "hw_dt_sd", "n_lw", "lw_dt_min", "lw_dt_sd",
-              "hw_dh_m", "lw_dh_m", "n_range", "range_ratio",
-              "meas_hw_lag_min", "meas_lw_lag_min"]
+EVENT_KEYS = ["n_hw", "hw_dt_min", "hw_dt_sd", "n_lw", "lw_dt_min", "lw_dt_sd",
+              "hw_dh_m", "lw_dh_m", "n_range", "range_ratio"]
+STATS_KEYS = {
+    "mp": ["readings", "bar_mean_resid_m", "rms_m", "p95_abs_m", "max_abs_m", *EVENT_KEYS,
+           "meas_hw_lag_min", "meas_lw_lag_min"],
+    "gp": ["points", "rms_m", "p95_abs_m", "max_abs_m", *EVENT_KEYS],
+}
+STATS_KEYS["mg"] = STATS_KEYS["mp"]
 
 
 def check_compare(tmp):
@@ -105,23 +117,28 @@ def check_compare(tmp):
     subprocess.run([sys.executable, str(HERE / "compare_gauges.py"), "--ref", GAUGE_REF,
                     "--json", str(data), "--out", str(tmp / "compare.html"),
                     "--csv-dir", str(tmp)], check=True, capture_output=True, text=True)
-    py = {s["gauge"]: s for s in json.loads(data.read_text())["summary"]}
+    summary = json.loads(data.read_text())["summary"]
     js = json.loads(subprocess.run(["node", str(tmp / "stats_runner.js"), str(data),
                                     str(tmp / "stats.js")],
                                    check=True, capture_output=True, text=True).stdout)
-    bad = []
-    for gid, s in py.items():
-        for k in STATS_KEYS:
-            a, b = s.get(k), js[gid].get(k)
-            if a is None or b is None:
-                same = a is None and b is None
-            else:
-                same = abs(a - b) <= STATS_TOL.get(k, 1e-9) + 1e-12 * abs(a)
-            if not same:
-                bad.append(f"{s['short']} {k}: python {a}, page {b}")
+    bad, n = [], 0
+    for pair, rows in summary.items():
+        py = {s["gauge"]: s for s in rows}
+        if set(py) != set(js[pair]):
+            bad.append(f"{pair}: gauges differ, python {sorted(py)}, page {sorted(js[pair])}")
+        for gid, s in py.items():
+            for k in STATS_KEYS[pair]:
+                n += 1
+                a, b = s.get(k), js[pair].get(gid, {}).get(k)
+                if a is None or b is None:
+                    same = a is None and b is None
+                else:
+                    same = abs(a - b) <= STATS_TOL.get(k, 1e-9) + 1e-12 * abs(a)
+                if not same:
+                    bad.append(f"{pair} {s['short']} {k}: python {a}, page {b}")
     for line in bad:
         print("Compare page MISMATCH:", line)
-    print(f"Compare page: {len(py)} gauges x {len(STATS_KEYS)} statistics, "
+    print(f"Compare page: {n} statistics over {len(summary)} pairs, "
           f"{'all match' if not bad else f'{len(bad)} differ'}")
     return ["compare page"] if bad else []
 

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Measured vs Predicted</title>
+<title>Comparisons</title>
 <style>
   :root { --fg:#1d2329; --muted:#5d6873; --line:#d5dbe0; --bg:#f6f7f8; --panel:#ffffff; --accent:#1f6fb2;
-    --meas:#c0392b; --pred:#1f6fb2; --grid:#e6e9ec; }
+    --meas:#c0392b; --pred:#1f6fb2; --guess:#b7791f; --grid:#e6e9ec; }
   * { box-sizing: border-box; }
   html, body { margin:0; background:var(--bg); color:var(--fg);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -23,19 +23,14 @@
     background:var(--panel); border:1px solid var(--line); border-radius:6px; }
   #controls label { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px; }
   #controls input, #controls button { font:inherit; }
+  #pick { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; width:100%; }
+  #pick .what { color:var(--muted); font-size:12px; }
+  #pick label { color:var(--fg); font-size:14px; font-weight:600; }
+  #pick label.m { color:var(--meas); } #pick label.p { color:var(--pred); } #pick label.g { color:var(--guess); }
   #presets { display:flex; flex-wrap:wrap; gap:4px; }
   #presets button[aria-pressed="true"] { font-weight:600; }
   #winLabel { font-weight:600; }
-  .tableWrap { overflow-x:auto; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
-  table { border-collapse:collapse; font-size:12px; width:100%; font-variant-numeric: tabular-nums; }
-  th, td { padding:4px 7px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--muted); font-weight:600; vertical-align:bottom; }
-  th[title] { cursor:help; text-decoration: underline dotted; text-underline-offset:3px; }
-  td:first-child, th:first-child { text-align:left; }
-  td.few { color:var(--muted); }
-  /* Colleges Crossing: compared with a guess, not a prediction. */
-  tr.sep td { text-align:left; color:#6b4a00; background:#fff4d6; font-weight:600; white-space:normal; }
-  .gtag { color:#6b4a00; font-weight:600; }
+  #controls .jump { font-size:12px; }
   .note { color:var(--muted); font-size:12px; margin:6px 0 0; }
   h2 { font-size:14px; margin:18px 0 2px; }
   h2 .sub { color:var(--muted); font-weight:400; font-size:12px; }
@@ -47,9 +42,38 @@
   @media (max-width: 600px) { svg .lab { font-size:24px; } }
   .meas, .resid { fill:none; stroke:var(--meas); stroke-width:1.3; }
   .pred { fill:none; stroke:var(--pred); stroke-width:1.6; }
+  .guess { fill:none; stroke:var(--guess); stroke-width:1.6; }
+  .resid.g { stroke:var(--guess); }
+  /* Between the models the two curves nearly coincide: the predictions drawn wider underneath. */
+  .pred.under { stroke-width:3.2; stroke-opacity:.55; }
   .floor { stroke:var(--muted); stroke-dasharray:4 3; }
   .key-m { color:var(--meas); font-weight:600; } .key-p { color:var(--pred); font-weight:600; }
-  details { margin:18px 0 0; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px 12px; }
+  .key-g { color:var(--guess); font-weight:600; }
+  .gtag { color:#6b4a00; font-weight:600; }
+  /* The table (item 30), in the style of the Guesswork page's differences table. */
+  #tableWrap { margin:18px 0 0; padding:10px 12px 8px; background:var(--panel); border:1px solid var(--line);
+    border-radius:6px; font-size:12px; }
+  #tableWrap h2 { margin:0 0 2px; }
+  #tableWrap .note { margin:0 0 6px; max-width:900px; }
+  #tableWrap .scroll { overflow-x:auto; }
+  #tableWrap table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  #tableWrap th, #tableWrap td { padding:3px 8px; border-bottom:1px solid var(--line); vertical-align:top;
+    text-align:right; }
+  #tableWrap th { color:var(--muted); font-weight:600; vertical-align:bottom; }
+  #tableWrap td:first-child, #tableWrap th:first-child { text-align:left; min-width:9em; }
+  #tableWrap td { white-space:nowrap; }
+  #tableWrap th { min-width:5.5em; }
+  #tableWrap small { color:var(--muted); }
+  #tableWrap td.few, #tableWrap td.few small { color:#98a2ab; }
+  #tableWrap small.ins { color:#8a5a00; font-weight:600; }
+  #tableWrap [data-tip] { cursor:help; }
+  #tableWrap th[data-tip], #tableWrap .gid { text-decoration:underline dotted; text-underline-offset:3px; }
+  #tableWrap details { margin-top:10px; }
+  #tableWrap .top { display:block; margin-top:8px; }
+  #dtip { position:absolute; z-index:30; max-width:min(380px, 90vw); background:rgba(29,35,41,.95); color:#fff;
+    padding:6px 9px; border-radius:4px; font-size:12px; line-height:1.4; white-space:pre-line; }
+  details#how { margin:18px 0 0; background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:8px 12px; }
   summary { cursor:pointer; font-weight:600; }
   details li { margin:4px 0; }
   footer { max-width:1000px; margin:0 auto; padding:6px 16px 14px; font-size:11px; color:var(--muted); }
@@ -59,20 +83,26 @@
 </head>
 <body>
 <header>
-  <nav class="pages"><a href="index.html">Height predictions</a><a href="gauges.html">Gauges (measured)</a><a href="compare.html" aria-current="page">Measured vs predicted</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="status.html">Data status</a></nav>
-  <h1>Measured vs predicted water height: how well did the predictions match the river?</h1>
+  <nav class="pages"><a href="index.html">Height predictions</a><a href="gauges.html">Gauges (measured)</a><a href="compare.html" aria-current="page">Comparisons</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="status.html">Data status</a></nav>
+  <h1>Comparisons: measured, predicted and guessed water height</h1>
   <span class="sub" id="subtitle"></span>
 </header>
 
 <main>
-<p class="intro">The predictions page works out the tide along the river from the Brisbane Bar tide table. This page
-  checks it: for each gauge, the water level that was <span class="key-m">measured</span> against what the model
-  <span class="key-p">predicted</span> for the same place and time. Pick any period we have readings for. Hover over
-  (or tap) a column heading for what it means; <a href="#how">how this works</a> is at the bottom.</p>
-<p class="intro">This compares water <b>height</b>, not flow direction. The flow keeps running for a while after
-  the level turns; for what paddlers have seen of the flow, see <a href="results.html">Report the flow (results)</a>.</p>
+<p class="intro">Three versions of the water level at each gauge: what was <span class="key-m">measured</span>, what
+  the <a href="index.html">predictions</a> page's model <span class="key-p">predicted</span>, and what the
+  <a href="guesswork.html">Guesswork</a> page's model <span class="key-g">guesses</span>. Tick the two to compare and
+  pick a period. The charts come first; the <a href="#tableWrap">table</a> of differences is below them, and
+  <a href="#how">how this works</a> is at the bottom.</p>
+<p class="intro" id="pairIntro"></p>
 
 <div id="controls">
+  <div id="pick">
+    <span class="what">Compare (tick two):</span>
+    <label class="m"><input type="checkbox" id="pick-m" value="m"> Measured</label>
+    <label class="p"><input type="checkbox" id="pick-p" value="p"> Predicted</label>
+    <label class="g"><input type="checkbox" id="pick-g" value="g"> Guesses</label>
+  </div>
   <label>From <input id="from" type="date"></label>
   <label>To <input id="to" type="date"></label>
   <div id="presets">
@@ -82,58 +112,79 @@
     <button type="button" data-days="0">All</button>
   </div>
   <span id="winLabel"></span>
+  <a class="jump" href="#tableWrap">Jump to the table ↓</a>
 </div>
 
-<div class="tableWrap"><table id="table"></table></div>
-<p class="note" id="tableNote"></p>
-
 <div id="plots"></div>
+
+<section id="tableWrap">
+  <h2 id="tableHead"></h2>
+  <p class="note" id="tableIntro"></p>
+  <div class="scroll"><table id="table"></table></div>
+  <p class="note" id="tableNote"></p>
+  <details><summary>All figures for this period</summary>
+    <div class="scroll"><table id="fullTable"></table></div></details>
+  <a class="top" href="#">Back to the top ↑</a>
+</section>
 
 <details id="how">
   <summary>How this works, and its limits</summary>
   <ul>
-    <li><b>Predicted</b> is the same model as the predictions page, worked out at each gauge's place on the river.
-      <b>Measured</b> is what the gauges recorded: Brisbane City Council's river gauges (raw, unchecked), Maritime
-      Safety Queensland's Brisbane Bar gauge and two Bureau of Meteorology gauges (Goodna and Colleges Crossing),
-      saved since early November 2026.</li>
-    <li><b>Datum.</b> The council gauges read metres AHD; the model gives metres above each place's own LAT. The gap
-      between the two differs along the river, so it is <i>measured</i>: the average of measured minus predicted over
-      all the readings. It's shown as "LAT below AHD" and stays the same whichever period you pick. Plots show the
-      prediction shifted by it. The Bar reads LAT itself, so nothing is fitted there, and its average difference is the
-      weather (wind, air pressure, surge) over the period.</li>
-    <li><b>Residual</b> is measured minus predicted (minus that offset). Weather, surge and freshwater flow are all in
-      the measurements and none are in the model, so this is an upper limit on the model's own error. Compare a
-      gauge with the Bar to see how much is weather.</li>
+    <li><b>Predicted</b> is the same model as the predictions page, worked out at each gauge's place on the river,
+      using Maritime Safety Queensland's (MSQ's) published figures. <b>Guesses</b> is the Guesswork page's model: the
+      same, except where our own gauge data gave us figures of our own (named, dated guesses in data/guesses.csv):
+      spring and neap ratios from Cairncross Dock to Seventeen Mile Rocks, lags from Tennyson to Wacol, and G-lag,
+      G-ratio-spring and G-ratio-neap above Kholo Creek, where MSQ publishes nothing and there are no predictions.
+      Elsewhere (the Bar, Goodna, Moggill) the guesses <i>are</i> the predictions, marked "same as predictions".
+      <b>Measured</b> is what the gauges recorded: Brisbane City Council's river gauges (raw, unchecked), MSQ's
+      Brisbane Bar gauge and two Bureau of Meteorology gauges (Goodna and Colleges Crossing), saved since early
+      November 2026.</li>
+    <li><b>In-sample.</b> A guess fitted to a day's readings can't be tested on that day. Most guesses were fitted
+      to the readings of 1 to 29 Nov 2026, so measured vs guesses over those days shows how well the fit went, not
+      whether the guesses are right; such rows are marked <i>in-sample</i> (or <i>partly</i>, with the count of
+      days that are a real test on tap or hover). Days after that test them.</li>
+    <li><b>Datum.</b> The council gauges read metres AHD; both models give metres above each place's own LAT. The gap
+      between the two differs along the river, so it is <i>measured</i>, separately for each model: the average of
+      measured minus modelled over all the readings. It's shown as "LAT below AHD" and stays the same whichever
+      period you pick; tap it for where the Guesswork page puts LAT from MSQ's survey marks. Plots show the model
+      shifted by it. The Bar reads LAT itself, so nothing is fitted there, and its average difference is the
+      weather (wind, air pressure, surge) over the period. Guesses vs predicted needs no datum: both are on the
+      same LAT.</li>
+    <li><b>Differences</b> are always the first named minus the second: measured − predicted, measured − guess,
+      guess − predicted. Against measured, weather, surge and freshwater flow are all in the measurements and none
+      are in the models, so this is an upper limit on a model's own error. Compare a gauge with the Bar to see how
+      much is weather.</li>
     <li><b>Timing of high and low water.</b> The council gauges only send a reading when the level has moved a step
-      (1, 2 or 5 cm; see the "step" column), so right at high or low water, where the level hardly moves, there are
-      often no readings for an hour. Instead, the predicted curve within two hours of each turn is slid in time to
+      (1, 2 or 5 cm; tap a place), so right at high or low water, where the level hardly moves, there are
+      often no readings for an hour. Instead, the model's curve within two hours of each turn is slid in time to
       fit the readings either side. Tested on made-up data: 5 cm steps make the river look about 3 minutes early
       (1–2 cm steps, under 1), and a real difference between the high-water and low-water lags shows up only about
-      half as large. A few tides are too few to go on; the counts are in brackets.</li>
+      half as large. A few tides are too few to go on; timings on fewer than 3 are grey. Between the two models
+      the turns are read straight off both curves.</li>
     <li><b>Gauge floors.</b> The Jindalee and Moggill gauges go silent for hours around low water and come back at
       the same level, while the tide elsewhere keeps falling: most likely the sensor sits above low water and dries
       out. Readings near that level (the dashed line), and the low waters it hides, are left out.</li>
     <li><b>Goodna</b> (Bureau of Meteorology gauge 540670, km 62.3, 0.6 km above MSQ's Goodna station) reads metres
       on its own local gauge height (LGH). BoM doesn't publish where that gauge's zero is, so its "LAT below AHD" is
-      really LAT below the gauge's zero. Timing, range and residuals don't depend on it. It reads in 5 cm steps,
+      really LAT below the gauge's zero. Timing, range and differences don't depend on it. It reads in 5 cm steps,
       including below its zero at low water. Readings: the 15-minute collection from 17 Nov 2026, which keeps only
       the latest reading each time, so fewer tides are timed than at the council gauges. BoM's one-off glitches are
       left out as at Colleges Crossing. On the <a href="gauges.html">Gauges</a> page it is shown in m AHD
-      through an estimated gauge zero (−0.30 m AHD, about ±0.1 m). To see the river there, Ipswich City Council's flood camera at the Goodna
-      boat ramp (km 61.6) is on the <a href="https://disaster.ipswich.qld.gov.au/viewCameras">Ipswich Disaster
-      Dashboard</a>.</li>
+      through an estimated gauge zero (−0.30 m AHD, about ±0.1 m). To see the river there, Ipswich City Council's
+      flood camera at the Goodna boat ramp (km 61.6) is on the <a href="https://disaster.ipswich.qld.gov.au/viewCameras">Ipswich
+      Disaster Dashboard</a>.</li>
     <li><b>Colleges Crossing</b> (Bureau of Meteorology gauge 540063, km 83.8) is above Kholo Creek, where MSQ
-      publishes no tide figures and the project makes no predictions. It is compared with the
-      <a href="guesswork.html">Guesswork</a> page's guesses instead (G-lag, G-ratio-spring and G-ratio-neap), so its timing and fitted
-      "LAT below AHD" test those guesses, shown beside G-datum. It reads m AHD in 5 cm steps and nothing below
-      0.59 m (BoM's own figure). BoM's series has one-off telemetry glitches (a single reading 0.40 or 0.80 m out,
-      back minutes later); these are left out. Freshwater after rain raises the whole level for hours or days and
-      is <i>not</i> left out, so it shows in the residuals (e.g. 16 Nov). Readings: BoM's web table for the gauge
-      from 1 Nov 2026, then the 15-minute collection.</li>
-    <li><b>Range</b> compares each rise or fall: measured height change divided by predicted. Over a spring–neap cycle
-      (about two weeks) it shows whether the model's ratio fits big and small tides alike. From Seventeen Mile Rocks
-      up the ratio changes with the size of each tide, from MSQ's spring and neap figures; below it MSQ publishes
-      one ratio per place, used for every tide.</li>
+      publishes no tide figures and the project makes no predictions, so it appears only with Guesses ticked.
+      Its timing and fitted "LAT below AHD" test G-lag, G-ratio-spring and G-ratio-neap, and sit beside G-datum. It
+      reads m AHD in 5 cm steps and nothing below 0.59 m (BoM's own figure). BoM's series has one-off telemetry
+      glitches (a single reading 0.40 or 0.80 m out, back minutes later); these are left out. Freshwater after
+      rain raises the whole level for hours or days and is <i>not</i> left out, so it shows in the differences
+      (e.g. 16 Nov). Readings: BoM's web table for the gauge from 1 Nov 2026, then the 15-minute collection.</li>
+    <li><b>Tide size</b> compares each rise or fall: the first one's height change divided by the second's, shown
+      as a percentage bigger or smaller. Over a spring–neap cycle (about two weeks) it shows whether a model's ratio
+      fits big and small tides alike. From Seventeen Mile Rocks up the predictions' ratio changes with the size of
+      each tide, from MSQ's spring and neap figures; below it MSQ publishes one ratio per place, used for every
+      tide. The guesses' ratios change with the size of each tide everywhere they differ.</li>
   </ul>
 </details>
 </main>
@@ -151,9 +202,10 @@
 <script>
 "use strict";
 // ---- Data, inlined by compare_gauges.py ---------------------------------------------
-// Per gauge: model values, the fitted datum offset and floor, the readings, and the
-// high and low waters Python matched. Python does all the fitting; this page only picks
-// out the readings and events in the chosen period and averages them.
+// Per gauge: both models (P: the predictions, None above Kholo Creek; G: the guesses),
+// the readings, the floor, and per pair (fits.mp, fits.mg, fits.gp) the fitted datum
+// offset and the high and low waters Python matched. Python does all the fitting; this
+// page only picks out the readings and events in the chosen period and averages them.
 const DATA = /*__DATA__*/null;
 const $ = id => document.getElementById(id);
 
@@ -166,6 +218,7 @@ const msIso = ms => new Date(ms).toISOString().slice(0, 16);
 const REF_MS = isoMs(DATA.meta.ref_time);
 const M = DATA.model;
 const BAR_T0 = isoMs(M.bar_start), BAR_N = M.bar_mm.length, BAR_STEP_MS = M.bar_step_min * MIN_MS;
+const GP_STEP_MS = 5 * MIN_MS;       // guesses vs predicted: compared every 5 min (GP_STEP_MIN)
 
 // Bar minus MSL_Bar at time ms, linear between readings (as np.interp); NaN outside.
 // Same as the predictions page's model; height = MSL + ratio(R) * barAnomaly(t - lag).
@@ -196,26 +249,41 @@ function ratioAt(rs, rn, ms) {
   const r = Math.min(Math.max(barRange(ms), M.range_clip_m[0]), M.range_clip_m[1]);
   return rn + (rs - rn) * (r - M.range_neap_m) / (M.range_spring_m - M.range_neap_m);
 }
-function predict(g, ms) {
-  const tb = ms - g.lag_min * MIN_MS;
-  return g.msl_m + ratioAt(g.ratio_spring, g.ratio_neap, tb) * barAnomaly(tb);
+// Height (m above the place's LAT) from model m (a gauge's P or G) at time ms.
+function predict(m, ms) {
+  const tb = ms - m.lag_min * MIN_MS;
+  return m.msl_m + ratioAt(m.ratio_spring, m.ratio_neap, tb) * barAnomaly(tb);
 }
+// A pair's fit at a gauge, or null. Where the guesses are the same as the predictions,
+// measured vs guesses is measured vs predicted (Python sends it once).
+const fitFor = (g, k) => g.fits[k] || (k === "mg" && g.same ? g.fits.mp : null);
+// The model measured is compared with: mp the predictions, mg the guesses.
+const modelFor = (g, k) => k === "mp" ? g.P : g.G;
 
-// Unpack each gauge once: reading times (ms), heights (m), residuals (NaN = left out),
-// and event times (ms).
+// Unpack each gauge once: reading times (ms), heights (m), and for measured vs predicted
+// and measured vs guesses the differences (raw: measured - model; res: minus the
+// fitted offset, NaN where left out); event times (ms) for every pair.
 for (const g of DATA.gauges) {
   const n = g.mm.length;
-  g.tms = new Array(n); g.h = new Array(n); g.res = new Array(n); g.raw = new Array(n);
+  g.tms = new Array(n); g.h = new Array(n);
   let m = g.t0;
   for (let i = 0; i < n; i++) {
     if (i > 0) m += g.dt[i - 1];
     g.tms[i] = REF_MS + m * MIN_MS;
     g.h[i] = g.mm[i] / 1000;
-    g.raw[i] = g.h[i] - predict(g, g.tms[i]);            // measured - predicted
-    const ok = g.floor_cut_m === null || g.h[i] > g.floor_cut_m;
-    g.res[i] = ok ? g.raw[i] - g.offset_m : NaN;
   }
-  g.evMs = g.ev.t.map(m => REF_MS + m * MIN_MS);
+  g.raw = {}; g.res = {};
+  for (const k of ["mp", "mg"]) {
+    const fit = fitFor(g, k), model = modelFor(g, k);
+    if (!fit || !model) continue;
+    g.raw[k] = new Array(n); g.res[k] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      g.raw[k][i] = g.h[i] - predict(model, g.tms[i]);             // measured - model
+      const ok = g.floor_cut_m === null || g.h[i] > g.floor_cut_m;
+      g.res[k][i] = ok ? g.raw[k][i] - fit.offset_m : NaN;
+    }
+  }
+  for (const k of ["mp", "mg", "gp"]) if (g.fits[k]) g.fits[k].evMs = g.fits[k].ev.t.map(m => REF_MS + m * MIN_MS);
 }
 
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
@@ -229,44 +297,68 @@ function percentile(a, p) {          // linear, as numpy's default
   const s = [...a].sort((x, y) => x - y), k = (s.length - 1) * p / 100, j = Math.floor(k);
   return j + 1 < s.length ? s[j] + (s[j + 1] - s[j]) * (k - j) : s[j];
 }
+// High and low waters of fit in [aMs, bMs): as compare_gauges.event_stats.
+function eventStats(fit, aMs, bMs) {
+  const ev = { H: { dt: [], dh: [] }, L: { dt: [], dh: [] } }, rr = [];
+  for (let i = 0; i < fit.evMs.length; i++) {
+    if (fit.evMs[i] < aMs || fit.evMs[i] >= bMs) continue;
+    const k = fit.ev.kind[i];
+    ev[k].dt.push(fit.ev.dt[i]);
+    ev[k].dh.push(fit.ev.dh_mm[i] / 1000);
+    if (fit.ev.rr[i] !== null) rr.push(fit.ev.rr[i]);
+  }
+  return {
+    n_hw: ev.H.dt.length, hw_dt_min: mean(ev.H.dt), hw_dt_sd: sd(ev.H.dt),
+    n_lw: ev.L.dt.length, lw_dt_min: mean(ev.L.dt), lw_dt_sd: sd(ev.L.dt),
+    hw_dh_m: mean(ev.H.dh), lw_dh_m: mean(ev.L.dh),
+    n_range: rr.length, range_ratio: mean(rr),
+  };
+}
 
-// Statistics for gauge g over [aMs, bMs): the same as compare_gauges.py's summary.
-function windowStats(g, aMs, bMs) {
-  const raw = [], res = [];
+// Measured vs a model (pair k: "mp" or "mg") at gauge g over [aMs, bMs): the same as
+// compare_gauges.py's summary for that pair.
+function windowStats(g, k, aMs, bMs) {
+  const raw = [], res = [], fit = fitFor(g, k), model = modelFor(g, k);
   let readings = 0;
   for (let i = 0; i < g.tms.length; i++) {
     if (g.tms[i] < aMs || g.tms[i] >= bMs) continue;
     readings++;
-    raw.push(g.raw[i]);
-    if (!Number.isNaN(g.res[i])) res.push(g.res[i]);
+    raw.push(g.raw[k][i]);
+    if (!Number.isNaN(g.res[k][i])) res.push(g.res[k][i]);
   }
-  const ev = { H: { dt: [], dh: [] }, L: { dt: [], dh: [] } }, rr = [];
-  for (let i = 0; i < g.evMs.length; i++) {
-    if (g.evMs[i] < aMs || g.evMs[i] >= bMs) continue;
-    const k = g.ev.kind[i];
-    ev[k].dt.push(g.ev.dt[i]);
-    ev[k].dh.push(g.ev.dh_mm[i] / 1000);
-    if (g.ev.rr[i] !== null) rr.push(g.ev.rr[i]);
-  }
-  const absRes = res.map(Math.abs), hwDt = mean(ev.H.dt), lwDt = mean(ev.L.dt);
+  const absRes = res.map(Math.abs), e = eventStats(fit, aMs, bMs);
   return {
     readings,
     bar_mean_resid_m: g.datum === "LAT" ? mean(raw) : null,
     rms_m: res.length ? Math.sqrt(mean(res.map(x => x * x))) : null,
     p95_abs_m: percentile(absRes, 95),
     max_abs_m: absRes.length ? Math.max(...absRes) : null,
-    n_hw: ev.H.dt.length, hw_dt_min: hwDt, hw_dt_sd: sd(ev.H.dt),
-    n_lw: ev.L.dt.length, lw_dt_min: lwDt, lw_dt_sd: sd(ev.L.dt),
-    hw_dh_m: mean(ev.H.dh), lw_dh_m: mean(ev.L.dh),
-    n_range: rr.length, range_ratio: mean(rr),
-    meas_hw_lag_min: hwDt === null ? null : g.lag_min + hwDt,
-    meas_lw_lag_min: lwDt === null ? null : g.lag_min + lwDt,
+    ...e,
+    meas_hw_lag_min: e.hw_dt_min === null ? null : model.lag_min + e.hw_dt_min,
+    meas_lw_lag_min: e.lw_dt_min === null ? null : model.lag_min + e.lw_dt_min,
+  };
+}
+
+// Guesses vs predicted at gauge g over [aMs, bMs) (aMs a day start): guess - predicted
+// every GP_STEP_MS from aMs, as compare_gauges.analyse_gp.
+function gpStats(g, aMs, bMs) {
+  const d = [];
+  for (let t = aMs; t < bMs; t += GP_STEP_MS) d.push(predict(g.G, t) - predict(g.P, t));
+  const ad = d.map(Math.abs);
+  return {
+    points: d.length,
+    rms_m: d.length ? Math.sqrt(mean(d.map(x => x * x))) : null,
+    p95_abs_m: percentile(ad, 95),
+    max_abs_m: ad.length ? Math.max(...ad) : null,
+    ...eventStats(g.fits.gp, aMs, bMs),
   };
 }
 // ---- Stats: END --------------------------------------------------------------------
 
-// ---- Period ---------------------------------------------------------------------------
+// ---- Period and pair ------------------------------------------------------------------
 // The period is whole days: from 00:00 on the From day to 24:00 on the To day (AEST).
+// The pair: two of measured (m), predicted (p) and guesses (g), as "mp", "mg" or "gp";
+// the first letter is A in 'A − B'.
 const FIRST_DAY = isoMs(DATA.meta.first_day + "T00:00"), LAST_DAY = isoMs(DATA.meta.last_day + "T00:00");
 const dayText = ms => msIso(ms).slice(0, 10);
 const dayFromText = t => /^\d{4}-\d{2}-\d{2}$/.test(t) ? isoMs(t + "T00:00") : NaN;
@@ -274,7 +366,10 @@ const clampDay = d => Math.min(LAST_DAY, Math.max(FIRST_DAY, d));
 const fmtDay = ms => new Date(ms).toLocaleDateString("en-AU",
   { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const fmtShort = ms => new Date(ms).toLocaleDateString("en-AU", { timeZone: "UTC", day: "numeric", month: "short" });
-let FROM, TO;                        // day starts (ms)
+const PAIR_OF = { mp: ["m", "p"], mg: ["m", "g"], gp: ["g", "p"] };
+const WORD = { m: "measured", p: "predicted", g: "guess" };
+const WORDS = { m: "measured", p: "predicted", g: "guesses" };
+let FROM, TO, PAIR = "mp", TICKED = ["m", "p"];   // TICKED: oldest first
 
 for (const id of ["from", "to"]) { $(id).min = DATA.meta.first_day; $(id).max = DATA.meta.last_day; }
 $("subtitle").textContent = `Readings from ${fmtDay(FIRST_DAY)} to ${fmtDay(LAST_DAY)}; `
@@ -283,6 +378,23 @@ if (DATA.meta.built) {
   $("built").textContent = `Page built ${fmtDay(isoMs(DATA.meta.built))} ${DATA.meta.built.slice(11)} AEST, `
     + `from the readings saved by then.`;
   $("built").hidden = false;
+}
+
+function pairFromTicked() {
+  const s = new Set(TICKED);
+  return s.has("m") ? (s.has("p") ? "mp" : "mg") : "gp";
+}
+function showTicks() { for (const c of ["m", "p", "g"]) $(`pick-${c}`).checked = TICKED.includes(c); }
+// Exactly two stay ticked: ticking the third unticks the one ticked longest ago;
+// unticking one ticks the third instead.
+for (const c of ["m", "p", "g"]) {
+  $(`pick-${c}`).addEventListener("change", e => {
+    if (e.target.checked) TICKED = [...TICKED.filter(x => x !== c), c].slice(-2);
+    else TICKED = [...TICKED.filter(x => x !== c), ["m", "p", "g"].find(x => !TICKED.includes(x))];
+    showTicks();
+    PAIR = pairFromTicked();
+    setPeriod(FROM, TO);
+  });
 }
 
 function setPeriod(from, to, fromHash) {
@@ -297,18 +409,21 @@ function setPeriod(from, to, fromHash) {
     const match = TO === LAST_DAY && (d === 0 ? FROM === FIRST_DAY : FROM === clampDay(LAST_DAY - (d - 1) * DAY_MS));
     b.setAttribute("aria-pressed", match);
   }
-  const hash = `#${dayText(FROM)}/${dayText(TO)}`;
+  const hash = `#${PAIR}/${dayText(FROM)}/${dayText(TO)}`;
   if (!fromHash && location.hash !== hash) history.replaceState(null, "", hash);
   render();
 }
 function preset(days) {
   setPeriod(days === 0 ? FIRST_DAY : LAST_DAY - (days - 1) * DAY_MS, LAST_DAY);
 }
+// Links: #mg/2026-11-24/2026-11-30; links from before item 30 (#2026-11-24/2026-11-30)
+// open as measured vs predicted.
 function fromHash() {
-  const m = location.hash.match(/^#(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/);
+  const m = location.hash.match(/^#(?:(mp|mg|gp)\/)?(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/);
   if (!m) return false;
-  const a = dayFromText(m[1]), b = dayFromText(m[2]);
+  const a = dayFromText(m[2]), b = dayFromText(m[3]);
   if (Number.isNaN(a) || Number.isNaN(b)) return false;
+  PAIR = m[1] || "mp"; TICKED = [...PAIR_OF[PAIR]]; showTicks();
   setPeriod(a, b, true);
   return true;
 }
@@ -317,123 +432,305 @@ $("to").addEventListener("change", () => { const d = dayFromText($("to").value);
 for (const b of document.querySelectorAll("#presets button")) b.addEventListener("click", () => preset(+b.dataset.days));
 window.addEventListener("hashchange", fromHash);
 
-// ---- Table ----------------------------------------------------------------------------
-const f = (v, d, sign) => v === null || v === undefined || Number.isNaN(v) ? "–"
-  : (sign && v > 0 ? "+" : "") + v.toFixed(d).replace("-", "−");
-const COLS = [
-  ["Gauge", "Gauge, and its distance up the river from the Brisbane Bar (km)."],
-  ["Readings", "Readings in this period. The council gauges only report when the level moves."],
-  ["Step", "The gauge's reporting step: it sends a reading when the level has moved this much."],
-  ["LAT below AHD", "How far this place's LAT (the model's zero) is below AHD (the gauge's zero), "
-    + "measured from all the readings. At the Bar (both LAT): the average measured minus predicted in this "
-    + "period, i.e. the weather. Goodna: below the gauge's own zero (LGH), which BoM doesn't tie to AHD."],
-  ["RMS", "Typical size of the residual (measured − predicted), metres."],
-  ["95%", "95% of residuals in this period were smaller than this, metres."],
-  ["HW timing", "Measured minus predicted time of high water, minutes: average ± spread (number of tides). "
-    + "+ = later than predicted."],
-  ["LW timing", "As HW timing, for low water."],
-  ["HW height", "Measured minus predicted height of high water, metres (average)."],
-  ["LW height", "As HW height, for low water."],
-  ["Range", "Measured ÷ predicted height change of each rise or fall (average, number). 1.00 = the model's "
-    + "range is right; below 1 = the river's tide is smaller than predicted."],
-  ["Lag: model", "Minutes after the Bar that the model uses here (one value for high and low water)."],
-  ["MSQ HW/LW", "Maritime Safety Queensland's published lags for high and low water, interpolated to here."],
-  ["Measured HW/LW", "The model's lag plus the measured timing: the lags these readings suggest."],
-];
-function render() {
-  const a = FROM, b = TO + DAY_MS;
-  let html = "<thead><tr>" + COLS.map(([h, t]) => `<th title="${t}">${h}</th>`).join("") + "</tr></thead><tbody>";
-  for (const g of DATA.gauges) {
-    // Gauges above Kholo Creek come last, under a band saying what they're compared with.
-    if (g.guess && !DATA.gauges[DATA.gauges.indexOf(g) - 1].guess) {
-      html += `<tr class="sep"><td colspan="${COLS.length}">Above Kholo Creek: compared with a <a href="guesswork.html">guess</a>, `
-        + "not a prediction (MSQ publishes nothing here). Model columns are the guesses G-lag, G-ratio (the mean of G-ratio-spring and G-ratio-neap) and, beside "
-        + "the fitted LAT below AHD, G-datum.</td></tr>";
-    }
-    const s = windowStats(g, a, b);
-    const timing = (m, sdv, n) => n ? `${f(m, 0, true)} ± ${sdv === null ? "–" : sdv.toFixed(0)} (${n})` : "–";
-    const datum = g.datum === "LAT" ? `${f(s.bar_mean_resid_m, 2, true)} weather`
-      : f(-g.offset_m, 2) + (g.datum === "LGH" ? ' <span class="lab">below gauge zero</span>' : "") + (g.guess ? ` <span class="gtag">(G-datum ${f(g.guess_lat_below_ahd_m, 2)})</span>` : "");
-    const lag2 = (x, y) => `${f(x, 0)} / ${f(y, 0)}`;
-    html += `<tr><td>${g.short} <span class="lab">${g.km.toFixed(1)} km</span>${g.guess ? ' <span class="gtag">guess</span>' : ""}</td>`
-      + `<td>${s.readings}</td><td>${g.step_cm < 1 ? "<1" : g.step_cm.toFixed(0)} cm</td>`
-      + `<td>${datum}${g.floor_m !== null ? " *" : ""}</td>`
-      + `<td>${f(s.rms_m, 2)}</td><td>${f(s.p95_abs_m, 2)}</td>`
-      + `<td class="${s.n_hw < 3 ? "few" : ""}">${timing(s.hw_dt_min, s.hw_dt_sd, s.n_hw)}</td>`
-      + `<td class="${s.n_lw < 3 ? "few" : ""}">${timing(s.lw_dt_min, s.lw_dt_sd, s.n_lw)}</td>`
-      + `<td>${f(s.hw_dh_m, 2, true)}</td><td>${f(s.lw_dh_m, 2, true)}</td>`
-      + `<td>${s.n_range ? `${f(s.range_ratio, 2)} (${s.n_range})` : "–"}</td>`
-      + `<td>${f(g.lag_min, 0)}${g.guess ? " G-lag" : ""}</td>`
-      + `<td>${g.pub_hw_lag_min === null ? "none" : lag2(g.pub_hw_lag_min, g.pub_lw_lag_min)}</td>`
-      + `<td>${lag2(s.meas_hw_lag_min, s.meas_lw_lag_min)}</td></tr>`;
+const PAIR_INTRO = {
+  mp: "<b>Measured vs predicted:</b> how well the predictions page's model, from MSQ's published figures, matched "
+    + "the river. Colleges Crossing, above Kholo Creek, has no predictions, so it shows only with Guesses ticked.",
+  mg: "<b>Measured vs guesses:</b> how well the Guesswork page's model matched the river, Colleges Crossing "
+    + "included. Most guesses were fitted to the readings of 1 to 29 Nov 2026, so over those days this shows the fit, "
+    + "not a test: such rows are marked <i>in-sample</i>. Only later days test the guesses.",
+  gp: "<b>Guesses vs predicted:</b> no readings; how far our guesses move the predictions at each gauge over the "
+    + "chosen days (guess − predicted). Where the guesses are MSQ's figures (the Bar, Goodna, Moggill) there is "
+    + "nothing to compare.",
+};
+
+// The gauges a pair can show: anything with a prediction for mp and gp (the 'same' ones
+// as '—' in gp); every gauge for mg.
+const inPair = (g, k) => k === "mg" || g.P !== null;
+
+// ---- Table (item 30): the Guesswork page's differences-table style ----------------------
+// One row per place, upstream from the Bar; short values, details on hover (title) or
+// tap (#dtip); '—' where there is nothing to show. The full figures are folded below.
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const tipAttr = t => ` data-tip="${esc(t)}" title="${esc(t)}"`;
+const ok = v => v !== null && v !== undefined && !Number.isNaN(v);
+// Signed, with a real minus; zero shows unsigned.
+function signed(v, d) {
+  const s = Math.abs(v).toFixed(d);
+  return +s === 0 ? (0).toFixed(d) : (v > 0 ? "+" : "−") + s;
+}
+const num = (v, d) => ok(v) ? v.toFixed(d).replace("-", "−") : "–";
+const DASH = t => `<td${tipAttr(t)}>—</td>`;
+
+// Days of [aDay, bDay] (day starts, inclusive) among a gauge's in-sample runs.
+function inSampleDays(g, aDay, bDay) {
+  let n = 0;
+  for (const [x, y] of g.in_sample) {
+    const lo = Math.max(aDay, dayFromText(x)), hi = Math.min(bDay, dayFromText(y));
+    if (hi >= lo) n += Math.round((hi - lo) / DAY_MS) + 1;
   }
-  $("table").innerHTML = html + "</tbody>";
-  const floors = DATA.gauges.filter(g => g.floor_m !== null)
-    .map(g => `${g.short} (about ${g.floor_m.toFixed(2)} m ${g.datum})`);
-  $("tableNote").textContent = (floors.length ? `* Seems unable to read below a level: ${floors.join(", ")}; `
-    + "low waters there aren't counted. " : "") + "Grey timings rest on fewer than 3 tides.";
-  $("plots").innerHTML = DATA.gauges.map(g => plotHtml(g, a, b)).join("");
+  return n;
+}
+function guessList(g) {
+  return g.guess_ids.map(i => { const q = DATA.guesses[i];
+    return `${i} ${q.value}${q.unit ? " " + q.unit : ""}${q.place ? ` (${q.place}, ${q.status})` : ""}`; }).join("; ");
 }
 
+function headers(k) {
+  const [A, B] = PAIR_OF[k], a = WORD[A], b = WORD[B], d = `${a} − ${b}`;
+  const later = A === "m" ? "the river turned later than" : "the guess has the tide turning later than";
+  return [
+    ["Place", "Gauges from the mouth upstream; km is the distance along the river from the Brisbane Bar gauge. "
+      + "Tap a place for the gauge's details."],
+    [`High water time (min)`, `Minutes later (+) or earlier (−) that high water came: + = ${later} `
+      + `the ${b} one. Average ± spread (number of tides). Tap for the lags.`],
+    [`Low water time (min)`, "The same for low water."],
+    [`High water height (cm)`, `How much higher (+) or lower (−) high water was, ${a} against ${b}, `
+      + "on average."],
+    [`Low water height (cm)`, "The same for low water."],
+    [`Tide size`, `How much bigger (+) or smaller (−) each rise or fall was, ${a} against ${b} `
+      + "(the average of height change ÷ height change, as a percentage; number of rises and falls)."],
+    ["Typical difference (cm)", `The typical size of ${d} at any moment (root mean square). Tap for the 95% `
+      + "figure and the worst."],
+    ["Height zero (m below AHD)", "How far this place's LAT (the model's zero) is below AHD (the gauge's zero), "
+      + "fitted from all the readings for this model. At the Bar (both LAT): the average measured − predicted in "
+      + "this period, i.e. the weather. Not needed between the two models, which share a LAT."],
+    ["Readings", "Readings in this period. The council gauges only report when the level moves."],
+  ];
+}
+
+function timingCell(s, kind, k, g) {
+  const n = s[`n_${kind}`], m = s[`${kind}_dt_min`], v = s[`${kind}_dt_sd`], dec = k === "gp" ? 1 : 0;
+  const [A, B] = PAIR_OF[k], what = kind === "hw" ? "High water" : "Low water";
+  let tip = `${what} arrives, ${WORD[A]} − ${WORD[B]}: `;
+  tip += n ? `${signed(m, dec)} min on average over ${n} tide${n === 1 ? "" : "s"}`
+    + `${ok(v) ? `, spreading by ${v.toFixed(dec)} min tide to tide (standard deviation)` : ""}.`
+    : "no tides timed in this period.";
+  if (k === "gp") tip += `\nLag after the Bar: predicted ${g.P.lag_min.toFixed(1)} min, guess ${g.G.lag_min.toFixed(1)} min.`;
+  else {
+    const model = modelFor(g, k), pub = kind === "hw" ? g.pub_hw_lag_min : g.pub_lw_lag_min;
+    tip += `\nLag after the Bar: the ${k === "mp" ? "predictions" : "guesses"} use ${model.lag_min.toFixed(1)} min`
+      + ` (one value for high and low water); MSQ publishes ${pub === null ? "none here" : pub.toFixed(1) + " min"}`
+      + ` for ${what.toLowerCase()}`;
+    const meas = s[`meas_${kind}_lag_min`];
+    tip += ok(meas) ? `; these readings suggest ${meas.toFixed(1)} min.` : ".";
+  }
+  if (n && n < 3) tip += "\nFewer than 3 tides: too few to go on.";
+  const txt = n ? `${signed(m, dec)} <small>±${ok(v) ? v.toFixed(dec) : "–"} (${n})</small>` : "—";
+  return `<td class="${n < 3 ? "few" : ""}"${tipAttr(tip)}>${txt}</td>`;
+}
+function heightCell(s, kind, k) {
+  const m = s[`${kind}_dh_m`], n = s[`n_${kind}`], dec = k === "gp" ? 1 : 0, [A, B] = PAIR_OF[k];
+  if (!ok(m)) return DASH(`${kind === "hw" ? "High" : "Low"} water height: no tides in this period.`);
+  return `<td class="${n < 3 ? "few" : ""}"${tipAttr(`${kind === "hw" ? "High" : "Low"} water height, ${WORD[A]} − `
+    + `${WORD[B]}: ${signed(m * 100, 1)} cm on average over ${n} tide${n === 1 ? "" : "s"}.`)}>${signed(m * 100, dec)}</td>`;
+}
+function sizeCell(s, k) {
+  const [A, B] = PAIR_OF[k];
+  if (!s.n_range) return DASH("Tide size: no complete rise or fall in this period (low waters hidden by a gauge floor "
+    + "can't be counted).");
+  const pct = (s.range_ratio - 1) * 100;
+  return `<td${tipAttr(`Tide size: each rise or fall, ${WORD[A]} ÷ ${WORD[B]}, averages ${s.range_ratio.toFixed(3)} over `
+    + `${s.n_range}: the ${WORDS[A]} tide is ${Math.abs(pct).toFixed(1)}% ${pct >= 0 ? "bigger" : "smaller"}.`)}>`
+    + `${signed(pct, k === "gp" ? 1 : 0)}% <small>(${s.n_range})</small></td>`;
+}
+function typicalCell(s, k) {
+  const [A, B] = PAIR_OF[k], dec = k === "gp" ? 1 : 0;
+  if (!ok(s.rms_m)) return DASH("No readings in this period.");
+  return `<td${tipAttr(`${WORD[A]} − ${WORD[B]}: typically ${(s.rms_m * 100).toFixed(1)} cm (root mean square); `
+    + `95% within ${(s.p95_abs_m * 100).toFixed(1)} cm; worst ${(s.max_abs_m * 100).toFixed(1)} cm; over `
+    + (k === "gp" ? `${s.points} moments, every 5 min.` : `${s.readings} readings (left-out ones aside).`))}>`
+    + `${(s.rms_m * 100).toFixed(dec)}</td>`;
+}
+function zeroCell(s, k, g) {
+  if (k === "gp") return DASH("Not needed: both models give heights on the same LAT.");
+  const L = g.lat_ahd, src = L.src === "G-datum" ? "G-datum, Kholo Creek's survey mark, held above Kholo"
+    : L.src === "survey mark" ? "MSQ's survey mark here" : "a straight line between MSQ's survey marks either side";
+  const guessText = ` The Guesswork page puts this place's LAT at ${L.v.toFixed(3)} m AHD (${src}).`;
+  if (g.datum === "LAT") return `<td${tipAttr("The Bar gauge reads LAT itself, so nothing is fitted: this is the "
+    + `average measured − ${WORD[PAIR_OF[k][1]]} in this period, i.e. the weather (wind, air pressure, surge).`)}>`
+    + `${signed(s.bar_mean_resid_m, 2)} <small>weather</small></td>`;
+  const v = -fitFor(g, k).offset_m, model = k === "mp" ? "predictions" : "guesses";
+  if (g.datum === "LGH") return `<td${tipAttr(`Fitted for the ${model}: LAT lies ${v.toFixed(3)} m below this gauge's own `
+    + "zero (LGH), which BoM doesn't tie to AHD. Timing, size and differences don't depend on it." + guessText)}>`
+    + `${v.toFixed(2)} <small>below gauge zero</small></td>`;
+  return `<td${tipAttr(`Fitted for the ${model}: LAT lies ${v.toFixed(3)} m below AHD here (the average of measured − `
+    + "model over all the readings, so the same for any period)." + guessText)}>${v.toFixed(2)} <small>fitted</small></td>`;
+}
+function placeCell(g, k) {
+  let tip = `${g.name}, ${g.km.toFixed(2)} km from the Bar. Reads in ${g.step_cm < 1 ? "under 1" : g.step_cm.toFixed(0)} cm steps.`;
+  if (g.floor_m !== null) tip += ` Seems unable to read below about ${g.floor_m.toFixed(2)} m ${g.datum}: readings near it, `
+    + "and the low waters it hides, are left out.";
+  let tags = "";
+  if (k !== "mp" && g.same) { tags += " <small>same as predictions</small>"; tip += "\nThe guesses here are MSQ's figures."; }
+  if (k !== "mp" && !g.same) {
+    tip += `\nGuesses behind the guess model here: ${guessList(g)}.`;
+    if (g.P === null) { tags += " <small>no MSQ figures</small>"; tip += " MSQ publishes nothing above Kholo Creek."; }
+  }
+  if (k === "mg" && !g.same && g.in_sample.length) {
+    const days = Math.round((TO - FROM) / DAY_MS) + 1, n = inSampleDays(g, FROM, TO);
+    const used = g.in_sample.map(([x, y]) => x === y ? x : `${x} to ${y}`).join(", ");
+    tip += `\nThese guesses were fitted on ${used}, so those days can't test them: ${n} of the ${days} days in this period `
+      + `are among them, ${days - n} ${days - n === 1 ? "is" : "are"} a real test.`;
+    if (n) tags += ` <small class="ins">${n === days ? "in-sample" : "partly in-sample"}</small>`;
+  }
+  return `<td${tipAttr(tip)}>${esc(g.short)} <small>km ${g.km.toFixed(1)}</small>${tags}</td>`;
+}
+
+function renderTable(k, a, b) {
+  const [A, B] = PAIR_OF[k];
+  $("tableHead").textContent = { mp: "How the measured level differed from the predictions",
+    mg: "How the measured level differed from the guesses", gp: "How the guesses differ from the predictions" }[k];
+  $("tableIntro").innerHTML = `Place by place, upstream from the Brisbane Bar, over the chosen `
+    + `${$("winLabel").textContent}: every value is <b>${WORD[A]} − ${WORD[B]}</b> (+ = the ${WORDS[A]} later, `
+    + `higher or bigger); — where there is nothing to show. Hover over or tap a heading or a value for details.`;
+  const H = headers(k), html = ["<tr>" + H.map(([h, t]) => `<th${tipAttr(t)}>${h}</th>`).join("") + "</tr>"];
+  for (const g of DATA.gauges) {
+    if (!inPair(g, k)) continue;
+    if (k === "gp" && g.same) {
+      html.push(`<tr>${placeCell(g, k)}` + H.slice(1).map(() => DASH("The guesses here are MSQ's figures: "
+        + "nothing to compare.")).join("") + "</tr>");
+      continue;
+    }
+    const s = k === "gp" ? gpStats(g, a, b) : windowStats(g, k, a, b);
+    html.push(`<tr>${placeCell(g, k)}${timingCell(s, "hw", k, g)}${timingCell(s, "lw", k, g)}`
+      + `${heightCell(s, "hw", k)}${heightCell(s, "lw", k)}${sizeCell(s, k)}${typicalCell(s, k)}${zeroCell(s, k, g)}`
+      + (k === "gp" ? DASH("No readings: model against model.")
+        : `<td${tipAttr(`${s.readings} readings in this period.`)}>${s.readings.toLocaleString("en-AU")}</td>`) + "</tr>");
+  }
+  $("table").innerHTML = html.join("");
+  const floors = DATA.gauges.filter(g => inPair(g, k) && g.floor_m !== null).map(g => g.short);
+  $("tableNote").textContent = "Grey values rest on fewer than 3 tides. "
+    + (k === "mg" ? "In-sample: the guesses here were fitted to readings from these days, so they don't test them. " : "")
+    + (k !== "gp" && floors.length ? `${floors.join(", ")} can't read the lowest water (a floor); low waters there `
+      + "aren't counted (tap a place)." : "");
+  renderFull(k, a, b);
+}
+
+// The full figures, as the table before item 30, for the chosen pair.
+function renderFull(k, a, b) {
+  const [A, B] = PAIR_OF[k], d = `${WORD[A]} − ${WORD[B]}`;
+  const tim = (m, v, n, dec) => n ? `${signed(m, dec)} ± ${ok(v) ? v.toFixed(dec) : "–"} (${n})` : "–";
+  const cols = k === "gp"
+    ? ["Gauge", `RMS ${d} (m)`, "95% (m)", "Worst (m)", "HW timing (min)", "LW timing (min)", "HW height (m)",
+      "LW height (m)", "Range ratio (n)", "Lag: predicted", "Lag: guess"]
+    : ["Gauge", "Readings", "Step", "LAT below AHD (m)", `RMS ${d} (m)`, "95% (m)", "Worst (m)", "HW timing (min)",
+      "LW timing (min)", "HW height (m)", "LW height (m)", "Range ratio (n)", `Lag: ${k === "mp" ? "predicted" : "guess"}`,
+      "MSQ HW / LW", "Readings suggest HW / LW"];
+  const rows = ["<tr>" + cols.map(c => `<th>${c}</th>`).join("") + "</tr>"];
+  for (const g of DATA.gauges) {
+    if (!inPair(g, k) || (k === "gp" && g.same)) continue;
+    const s = k === "gp" ? gpStats(g, a, b) : windowStats(g, k, a, b), dec = k === "gp" ? 1 : 0;
+    const common = `<td>${num(s.rms_m, 3)}</td><td>${num(s.p95_abs_m, 3)}</td><td>${num(s.max_abs_m, 3)}</td>`
+      + `<td>${tim(s.hw_dt_min, s.hw_dt_sd, s.n_hw, dec)}</td><td>${tim(s.lw_dt_min, s.lw_dt_sd, s.n_lw, dec)}</td>`
+      + `<td>${ok(s.hw_dh_m) ? signed(s.hw_dh_m, 3) : "–"}</td><td>${ok(s.lw_dh_m) ? signed(s.lw_dh_m, 3) : "–"}</td>`
+      + `<td>${s.n_range ? `${s.range_ratio.toFixed(3)} (${s.n_range})` : "–"}</td>`;
+    const name = `<td>${esc(g.short)} <small>km ${g.km.toFixed(1)}</small></td>`;
+    if (k === "gp") { rows.push(`<tr>${name}${common}<td>${g.P.lag_min.toFixed(1)}</td><td>${g.G.lag_min.toFixed(1)}</td></tr>`); continue; }
+    const datum = g.datum === "LAT" ? `${signed(s.bar_mean_resid_m, 3)} weather` : (-fitFor(g, k).offset_m).toFixed(3)
+      + (g.datum === "LGH" ? " below gauge zero" : "");
+    const lag2 = (x, y) => `${num(x, 1)} / ${num(y, 1)}`;
+    rows.push(`<tr>${name}<td>${s.readings}</td><td>${g.step_cm < 1 ? "<1" : g.step_cm.toFixed(0)} cm</td><td>${datum}</td>`
+      + `${common}<td>${modelFor(g, k).lag_min.toFixed(1)}</td>`
+      + `<td>${g.pub_hw_lag_min === null ? "none" : lag2(g.pub_hw_lag_min, g.pub_lw_lag_min)}</td>`
+      + `<td>${lag2(s.meas_hw_lag_min, s.meas_lw_lag_min)}</td></tr>`);
+  }
+  $("fullTable").innerHTML = rows.join("");
+}
+
+// Tap (or click) shows the same details as the hover title, for touch screens.
+const dtip = document.createElement("div");
+dtip.id = "dtip"; dtip.hidden = true; document.body.append(dtip);
+document.addEventListener("click", e => {
+  const t = e.target.closest && e.target.closest("#tableWrap [data-tip]");
+  if (!t) { dtip.hidden = true; return; }
+  dtip.textContent = t.dataset.tip; dtip.hidden = false;
+  const r = t.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+  dtip.style.left = `${window.scrollX + Math.max(4, Math.min(r.left, vw - dtip.offsetWidth - 4))}px`;
+  dtip.style.top = `${window.scrollY + r.bottom + 4}px`;
+});
+
 // ---- Plots ----------------------------------------------------------------------------
-// Measured readings and the prediction (shifted by the datum offset), residual below.
-function plotHtml(g, a, b) {
+// A over B, and A − B below. Against measured: the readings and the model shifted by
+// its fitted datum offset (the gauge's datum). Between the models: both on the place's LAT.
+function plotHtml(g, k, a, b) {
+  const [A, B] = PAIR_OF[k];
+  const head = `<h2>${esc(g.name)}${g.P === null ? ' <span class="gtag">guess only</span>' : ""} <span class="sub">${g.id}, `
+    + `${g.km.toFixed(1)} km from the Bar`;
+  if (k === "gp" && g.same) return `${head}: the guesses here are MSQ's figures, nothing to compare</span></h2>`;
   // Room above each panel for its unit label, at the larger phone font too.
   const W = 940, H1 = 190, H2 = 70, L = 44, R = 8, T = 26, GAP = 34, H = T + H1 + GAP + H2 + 24;
   const X = t => L + (t - a) / (b - a) * (W - L - R);
-  const tt = [], hh = [], rr = [];
-  for (let i = 0; i < g.tms.length; i++) {
-    if (g.tms[i] < a || g.tms[i] >= b) continue;
-    tt.push(g.tms[i]); hh.push(g.h[i]); rr.push(g.res[i]);
-  }
   const STEP = Math.max(5, Math.round((b - a) / MIN_MS / 1500 / 5) * 5) * MIN_MS;   // ~1500 points
-  const pt = [], ph = [];
-  for (let t = a; t <= b; t += STEP) { pt.push(t); ph.push(predict(g, t) + g.offset_m); }
-  const all = hh.concat(ph.filter(Number.isFinite));
+  const aT = [], aH = [], dT = [], dV = [], bT = [], bH = [];
+  let unit, gapMs;
+  if (k === "gp") {
+    for (let t = a; t <= b; t += STEP) {
+      const p = predict(g.P, t), q = predict(g.G, t);
+      aT.push(t); aH.push(q); bT.push(t); bH.push(p); dT.push(t); dV.push(q - p);
+    }
+    unit = "m above LAT"; gapMs = Infinity;
+  } else {
+    const fit = fitFor(g, k), model = modelFor(g, k);
+    for (let i = 0; i < g.tms.length; i++) {
+      if (g.tms[i] < a || g.tms[i] >= b) continue;
+      aT.push(g.tms[i]); aH.push(g.h[i]); dT.push(g.tms[i]); dV.push(g.res[k][i]);
+    }
+    for (let t = a; t <= b; t += STEP) { bT.push(t); bH.push(predict(model, t) + fit.offset_m); }
+    unit = `m ${g.datum}`; gapMs = 30 * MIN_MS;
+  }
+  const all = aH.concat(bH).filter(Number.isFinite);
   const lo = Math.min(...all), hi = Math.max(...all);
-  const finiteRes = rr.filter(Number.isFinite).map(Math.abs);
-  const rmax = Math.max(0.1, Math.ceil((finiteRes.length ? Math.max(...finiteRes) : 0.1) * 10) / 10);
+  const fin = dV.filter(Number.isFinite).map(Math.abs);
+  const dmax = k === "gp" ? Math.max(0.05, Math.ceil((fin.length ? Math.max(...fin) : 0.05) * 20) / 20)
+    : Math.max(0.1, Math.ceil((fin.length ? Math.max(...fin) : 0.1) * 10) / 10);
   const Y1 = v => T + (hi - v) / (hi - lo) * H1;
-  const Y2 = v => T + H1 + GAP + (rmax - v) / (2 * rmax) * H2;
-  // Path broken at gaps over 30 min and at left-out readings.
-  function path(t, v, yf, gapMs) {
+  const Y2 = v => T + H1 + GAP + (dmax - v) / (2 * dmax) * H2;
+  // Path broken at gaps over gapMs and at left-out readings.
+  function path(t, v, yf, gap) {
     let d = "", last = null;
     for (let i = 0; i < t.length; i++) {
       if (!Number.isFinite(v[i])) { last = null; continue; }
-      d += (last !== null && t[i] - last <= gapMs ? "L" : "M") + X(t[i]).toFixed(1) + "," + yf(v[i]).toFixed(1);
+      d += (last !== null && t[i] - last <= gap ? "L" : "M") + X(t[i]).toFixed(1) + "," + yf(v[i]).toFixed(1);
       last = t[i];
     }
     return d;
   }
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${g.name}: measured and predicted water level">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g.name)}: ${WORDS[A]} and ${WORDS[B]} water level">`;
   const days = (b - a) / DAY_MS, every = days <= 10 ? 1 : days <= 31 ? 3 : days <= 92 ? 7 : 30;
-  for (let d = a, k = 0; d < b; d += DAY_MS, k++) {
+  for (let d = a, n = 0; d < b; d += DAY_MS, n++) {
     s += `<line class="gl" x1="${X(d).toFixed(1)}" x2="${X(d).toFixed(1)}" y1="${T}" y2="${T + H1 + GAP + H2}"/>`;
-    if (k % every === 0) s += `<text class="lab" x="${(X(d) + 3).toFixed(1)}" y="${H - 5}">${fmtShort(d)}</text>`;
+    if (n % every === 0) s += `<text class="lab" x="${(X(d) + 3).toFixed(1)}" y="${H - 5}">${fmtShort(d)}</text>`;
   }
   for (let v = Math.ceil(lo * 2) / 2; v <= hi + 1e-9; v += 0.5) {
     s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y1(v).toFixed(1)}" y2="${Y1(v).toFixed(1)}"/>`
       + `<text class="lab" x="${L - 4}" y="${(Y1(v) + 4).toFixed(1)}" text-anchor="end">${v.toFixed(1)}</text>`;
   }
-  for (const v of [-rmax, 0, rmax]) {
+  for (const v of [-dmax, 0, dmax]) {
     s += `<line class="${v === 0 ? "zero" : "gl"}" x1="${L}" x2="${W - R}" y1="${Y2(v).toFixed(1)}" y2="${Y2(v).toFixed(1)}"/>`
-      + `<text class="lab" x="${L - 4}" y="${(Y2(v) + 4).toFixed(1)}" text-anchor="end">${f(v, 1, true)}</text>`;
+      + `<text class="lab" x="${L - 4}" y="${(Y2(v) + 4).toFixed(1)}" text-anchor="end">${signed(v, 2)}</text>`;
   }
-  s += `<text class="lab" x="${L}" y="${T - 4}">m ${g.datum}</text>`
-    + `<text class="lab" x="${L}" y="${T + H1 + GAP - 5}">residual, m</text>`;
-  if (g.floor_m !== null && g.floor_m >= lo && g.floor_m <= hi) {
+  s += `<text class="lab" x="${L}" y="${T - 4}">${unit}</text>`
+    + `<text class="lab" x="${L}" y="${T + H1 + GAP - 5}">${WORD[A]} − ${WORD[B]}, m</text>`;
+  if (k !== "gp" && g.floor_m !== null && g.floor_m >= lo && g.floor_m <= hi) {
     s += `<line class="floor" x1="${L}" x2="${W - R}" y1="${Y1(g.floor_m).toFixed(1)}" y2="${Y1(g.floor_m).toFixed(1)}"/>`
       + `<text class="lab" x="${W - R}" y="${(Y1(g.floor_m) - 4).toFixed(1)}" text-anchor="end">gauge floor?</text>`;
   }
-  s += `<path class="pred" d="${path(pt, ph, Y1, Infinity)}"/>`
-    + `<path class="meas" d="${path(tt, hh, Y1, 30 * MIN_MS)}"/>`
-    + `<path class="resid" d="${path(tt, rr, Y2, 30 * MIN_MS)}"/></svg>`;
-  return `<h2>${g.name}${g.guess ? ' <span class="gtag">vs guess</span>' : ""} <span class="sub">${g.id}, ${g.km.toFixed(1)} km from the Bar`
-    + `${g.guess ? ", compared with the Guesswork guess, not a prediction" : ""}`
-    + `${tt.length ? "" : " — no readings in this period"}</span></h2><div class="plot">${s}</div>`;
+  const cls = { m: "meas", p: "pred", g: "guess" };
+  s += `<path class="${cls[B]}${k === "gp" ? " under" : ""}" d="${path(bT, bH, Y1, Infinity)}"/>`
+    + `<path class="${cls[A]}" d="${path(aT, aH, Y1, gapMs)}"/>`
+    + `<path class="resid${A === "g" ? " g" : ""}" d="${path(dT, dV, Y2, gapMs)}"/></svg>`;
+  const tags = (k === "mg" && g.same ? ' <span class="gtag">same as predictions</span>' : "");
+  return `${head}${aT.length ? "" : " — no readings in this period"}</span>${tags}</h2><div class="plot">${s}</div>`;
 }
 
-if (!fromHash()) preset(7);
+function render() {
+  const a = FROM, b = TO + DAY_MS;
+  $("pairIntro").innerHTML = PAIR_INTRO[PAIR];
+  $("plots").innerHTML = DATA.gauges.filter(g => inPair(g, PAIR)).map(g => plotHtml(g, PAIR, a, b)).join("");
+  renderTable(PAIR, a, b);
+}
+
+if (!fromHash()) { showTicks(); preset(7); }
 </script>
 </body>
 </html>
