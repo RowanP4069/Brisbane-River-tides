@@ -27,7 +27,8 @@ import numpy as np
 import pandas as pd
 
 from build_report import REPORT_KM_MAX, REPORTS_REF
-from river_tides import (BRISBANE, DATA, HERE, load_bars, load_stations, station_labels, station_table,
+from river_tides import (BRISBANE, DATA, HERE, bar_ranges, load_bars, load_stations, ratio_at,
+                         station_labels, station_table,
                          to_json, write_html)
 import rivers
 
@@ -55,6 +56,9 @@ class Model:
         self.t0 = bar.index[0]
         self.bar_x = ((bar.index - self.t0) / pd.Timedelta(minutes=1)).to_numpy(float)
         self.bar_y = bar.to_numpy(float) - self.bar_msl
+        # The Bar's range of each rise and fall, at its middle (item 5).
+        mid, self.range_m = bar_ranges(bar)
+        self.range_x = ((mid - self.t0) / pd.Timedelta(minutes=1)).to_numpy(float)
 
     def minutes(self, t):
         return (pd.Timestamp(t) - self.t0) / pd.Timedelta(minutes=1)
@@ -63,11 +67,12 @@ class Model:
         """Height at km for times m (minutes from t0); NaN outside the Bar data."""
         st = self.st
         lag = np.interp(km, st.chainage_km, st.lag_min)
-        ratio = np.interp(km, st.chainage_km, st.ratio)
+        rs = np.interp(km, st.chainage_km, st.ratio_spring)
+        rn = np.interp(km, st.chainage_km, st.ratio_neap)
         msl = np.interp(km, st.chainage_km, st.msl_m)
         x = np.asarray(m, float) - lag
         a = np.interp(x, self.bar_x, self.bar_y, left=np.nan, right=np.nan)
-        return msl + ratio * a
+        return msl + ratio_at(rs, rn, np.interp(x, self.range_x, self.range_m)) * a
 
     def turns(self, km, m):
         """Local highs and lows within SCAN_H hours of m, scanned every 2 min:

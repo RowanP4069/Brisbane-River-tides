@@ -193,9 +193,10 @@ const $ = id => document.getElementById(id);
 
 // ---- Model: BEGIN (check_parity.py runs this block in Node, so keep it self-contained:
 // it may use only DATA and what it defines itself) ----------------------------------
-// height(km, t) = MSL(km) + ratio(km) * (Bar(t - lag(km)) - MSL_Bar), as river_tides.py,
-// with lag, ratio and MSL interpolated along the river between stations as
-// add_corrections() does. Times are naive AEST read as if UTC.
+// height(km, t) = MSL(km) + ratio(km, R) * (Bar(t - lag(km)) - MSL_Bar), as river_tides.py,
+// with lag, spring and neap ratios and MSL interpolated along the river between
+// stations as add_corrections() does, and R the Bar's range of the rise or fall under
+// way (item 5). Times are naive AEST read as if UTC.
 const M = DATA.model;
 const MIN_MS = 60000, DAY_MS = 86400000;
 const isoMs = iso => Date.parse(iso.slice(0, 16) + ":00Z");     // "YYYY-MM-DDTHH:MM"
@@ -209,6 +210,25 @@ function barAnomaly(ms) {            // Bar minus MSL_Bar, linear between readin
   const b = M.bar_mm[j + 1] / 1000 - M.bar_msl_m;
   return a + (b - a) * (x - j);
 }
+// The ratio for a place at Bar time ms (item 5), as river_tides.ratio_at(): the Bar's
+// range of the rise or fall under way (linear in time between the middles of the Bar's
+// rises and falls, held at the ends, as np.interp), held within M.range_clip_m, then
+// the straight line through the place's neap ratio (rn) at M.range_neap_m and its
+// spring ratio (rs) at M.range_spring_m.
+const RANGE_MS = M.range_t_min.map(t => BAR_T0 + t * MIN_MS);
+function barRange(ms) {
+  const n = RANGE_MS.length;
+  if (ms <= RANGE_MS[0]) return M.range_mm[0] / 1000;
+  if (ms >= RANGE_MS[n - 1]) return M.range_mm[n - 1] / 1000;
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (RANGE_MS[mid] <= ms) lo = mid; else hi = mid; }
+  const a = M.range_mm[lo] / 1000, b = M.range_mm[hi] / 1000;
+  return a + (b - a) * (ms - RANGE_MS[lo]) / (RANGE_MS[hi] - RANGE_MS[lo]);
+}
+function ratioAt(rs, rn, ms) {
+  const r = Math.min(Math.max(barRange(ms), M.range_clip_m[0]), M.range_clip_m[1]);
+  return rn + (rs - rn) * (r - M.range_neap_m) / (M.range_spring_m - M.range_neap_m);
+}
 function interp(x, xs, ys) {         // as np.interp: linear, held at the ends
   if (x <= xs[0]) return ys[0];
   if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
@@ -220,8 +240,9 @@ function interp(x, xs, ys) {         // as np.interp: linear, held at the ends
 // (item 19b; river_tides.station_table gives both tables).
 function heightAt(km, ms, river) {   // m above local LAT
   const T = river && river !== "brisbane" ? M.branches[river] : M;
-  const lag = interp(km, T.km, T.lag_min), ratio = interp(km, T.km, T.ratio), msl = interp(km, T.km, T.msl_m);
-  return msl + ratio * barAnomaly(ms - lag * MIN_MS);
+  const lag = interp(km, T.km, T.lag_min), msl = interp(km, T.km, T.msl_m);
+  const rs = interp(km, T.km, T.ratio_spring), rn = interp(km, T.km, T.ratio_neap), tb = ms - lag * MIN_MS;
+  return msl + ratioAt(rs, rn, tb) * barAnomaly(tb);
 }
 // ---- Model: END --------------------------------------------------------------------
 

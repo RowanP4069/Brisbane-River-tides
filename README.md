@@ -67,8 +67,8 @@ Python is the source of truth: `river_tides.py` works out everything about place
 The main ones are below. `data/README.md` covers them in full, along with the data sources and how each file was made.
 
 - Heights at each place are above that place's own Lowest Astronomical Tide (LAT), so they can't be compared as one water surface.
-- One lag and one ratio per place. The real tide upriver has a shorter, steeper flood and a longer ebb, which this method can't reproduce.
-- From Seventeen Mile Rocks upstream there are no published ratios, so the model uses an estimate. On big spring tides, heights there can dip below LAT.
+- One lag per place. The real tide upriver has a shorter, steeper flood and a longer ebb, which this method can't reproduce.
+- From Seventeen Mile Rocks upstream MSQ publishes no single ratio, only spring and neap tide heights, so the ratio changes with the size of each tide, read off those two. Below there, one published ratio per place is used for every tide, although the gauges suggest it varies there too (`data/README.md`).
 - Between Indooroopilly and Seventeen Mile Rocks the published low-water lag decreases going upstream, so the tide appears to arrive earlier further up. This is in the published tables (the same in 2025 and 2026), and the page marks it.
 
 ## Gauges (measured)

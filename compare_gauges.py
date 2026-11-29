@@ -74,7 +74,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from river_tides import (BRISBANE, DATA, HERE, add_corrections, heights, load_bars,
+from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, add_corrections, heights, load_bars, range_payload,
                          load_stations, to_json, write_html)
 import rivers
 
@@ -174,6 +174,7 @@ def guess_gauge(stations):
             "name": "Colleges Crossing (BoM 540063)",
             "chainage_km": float(fe.loc[GUESS_FEATURE, "km"]),
             "lag_min": float(gs.loc["G-lag", "value"]), "ratio": float(gs.loc["G-ratio", "value"]),
+            "ratio_spring": float(gs.loc["G-ratio", "value"]), "ratio_neap": float(gs.loc["G-ratio", "value"]),
             "msl_m": float(kholo.msl_m), "lag_hw_min": np.nan, "lag_lw_min": np.nan,
             "datum": "AHD", "guess": True,
             # G-datum: Kholo LAT in m AHD, so LAT lies -value below AHD.
@@ -351,7 +352,7 @@ def find_floor(mx, mh):
 def analyse(row, readings, bar, bar_msl):
     """Residuals, events and plot data for one gauge."""
     r = readings[readings.gauge == row.sensor_id]
-    pts = pd.DataFrame([row])[["lag_min", "ratio", "msl_m"]]
+    pts = pd.DataFrame([row])[MODEL_COLS]
     times = pd.DatetimeIndex(r.time)
     pred = heights(bar, times, pts, bar_msl)[:, 0]
     meas = r.value_m.values
@@ -430,6 +431,7 @@ def page_gauge(row, times, meas, offset, floor, step_cm, ev):
         "km": round(float(row.chainage_km), 2), "datum": row.datum,
         # Full precision, so the page's predictions match heights() here.
         "lag_min": float(row.lag_min), "ratio": float(row.ratio), "msl_m": float(row.msl_m),
+        "ratio_spring": float(row.ratio_spring), "ratio_neap": float(row.ratio_neap),
         "offset_m": offset,
         "floor_m": floor,
         # Readings at or below this are left out (None: no floor).
@@ -504,7 +506,7 @@ def build_payload(gauges_page, bar, bar_msl, readings, ref, built=None):
     return {
         "meta": meta,
         "model": {"bar_start": b.index[0].strftime("%Y-%m-%dT%H:%M"), "bar_step_min": 10,
-                  "bar_mm": bar_mm.tolist(), "bar_msl_m": bar_msl},
+                  "bar_mm": bar_mm.tolist(), "bar_msl_m": bar_msl, **range_payload(b)},
         "gauges": gauges_page,
     }
 

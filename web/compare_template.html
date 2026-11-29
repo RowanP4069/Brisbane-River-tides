@@ -131,7 +131,9 @@
       is <i>not</i> left out, so it shows in the residuals (e.g. 16 Nov). Readings: BoM's web table for the gauge
       from 1 Nov 2026, then the 15-minute collection.</li>
     <li><b>Range</b> compares each rise or fall: measured height change divided by predicted. Over a spring–neap cycle
-      (about two weeks) it shows whether the model's single ratio per place fits big and small tides alike.</li>
+      (about two weeks) it shows whether the model's ratio fits big and small tides alike. From Seventeen Mile Rocks
+      up the ratio changes with the size of each tide, from MSQ's spring and neap figures; below it MSQ publishes
+      one ratio per place, used for every tide.</li>
   </ul>
 </details>
 </main>
@@ -166,7 +168,7 @@ const M = DATA.model;
 const BAR_T0 = isoMs(M.bar_start), BAR_N = M.bar_mm.length, BAR_STEP_MS = M.bar_step_min * MIN_MS;
 
 // Bar minus MSL_Bar at time ms, linear between readings (as np.interp); NaN outside.
-// Same as the predictions page's model; height = MSL + ratio * barAnomaly(t - lag).
+// Same as the predictions page's model; height = MSL + ratio(R) * barAnomaly(t - lag).
 function barAnomaly(ms) {
   const x = (ms - BAR_T0) / BAR_STEP_MS, j = Math.floor(x);
   if (!(x >= 0 && x <= BAR_N - 1)) return NaN;
@@ -175,7 +177,29 @@ function barAnomaly(ms) {
   const b = M.bar_mm[j + 1] / 1000 - M.bar_msl_m;
   return a + (b - a) * (x - j);
 }
-const predict = (g, ms) => g.msl_m + g.ratio * barAnomaly(ms - g.lag_min * MIN_MS);
+// The ratio for a place at Bar time ms (item 5), as river_tides.ratio_at(): the Bar's
+// range of the rise or fall under way (linear in time between the middles of the Bar's
+// rises and falls, held at the ends, as np.interp), held within M.range_clip_m, then
+// the straight line through the place's neap ratio (rn) at M.range_neap_m and its
+// spring ratio (rs) at M.range_spring_m.
+const RANGE_MS = M.range_t_min.map(t => BAR_T0 + t * MIN_MS);
+function barRange(ms) {
+  const n = RANGE_MS.length;
+  if (ms <= RANGE_MS[0]) return M.range_mm[0] / 1000;
+  if (ms >= RANGE_MS[n - 1]) return M.range_mm[n - 1] / 1000;
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (RANGE_MS[mid] <= ms) lo = mid; else hi = mid; }
+  const a = M.range_mm[lo] / 1000, b = M.range_mm[hi] / 1000;
+  return a + (b - a) * (ms - RANGE_MS[lo]) / (RANGE_MS[hi] - RANGE_MS[lo]);
+}
+function ratioAt(rs, rn, ms) {
+  const r = Math.min(Math.max(barRange(ms), M.range_clip_m[0]), M.range_clip_m[1]);
+  return rn + (rs - rn) * (r - M.range_neap_m) / (M.range_spring_m - M.range_neap_m);
+}
+function predict(g, ms) {
+  const tb = ms - g.lag_min * MIN_MS;
+  return g.msl_m + ratioAt(g.ratio_spring, g.ratio_neap, tb) * barAnomaly(tb);
+}
 
 // Unpack each gauge once: reading times (ms), heights (m), residuals (NaN = left out),
 // and event times (ms).
