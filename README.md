@@ -29,16 +29,16 @@ Interactive pages that show the **predicted tide** along the Brisbane River, fro
 
 ## The pages
 
-All the pages share a link bar at the top. The site is rebuilt every night and after each daily data collection.
+All the pages share a link bar at the top, in this order. The site is rebuilt every night and after each daily data collection.
 
 | Page | Address | What it is |
 |---|---|---|
-| Height predictions | [index](https://rowanp4069.github.io/Brisbane-River-tides/) | The predicted tide along the river: 3D map and profile, any day in 2026 and 2027 |
-| Gauges | [gauges.html](https://rowanp4069.github.io/Brisbane-River-tides/gauges.html) | Measured river levels from the last 24 to 72 hours |
+| Predictions | [index](https://rowanp4069.github.io/Brisbane-River-tides/) | The predicted tide along the river: 3D map and profile, any day in 2026 and 2027 |
+| Measurements | [gauges.html](https://rowanp4069.github.io/Brisbane-River-tides/gauges.html) | Measured river levels from the last 24 to 72 hours |
+| Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox carrying the model on above Kholo Creek with named guesses |
 | Comparisons | [compare.html](https://rowanp4069.github.io/Brisbane-River-tides/compare.html) | Any two of the saved readings, the predictions and the guesses compared, for a period you choose |
 | Report the flow | [report.html](https://rowanp4069.github.io/Brisbane-River-tides/report.html) | Report which way the water was moving (citizen science) |
 | Report the flow (results) | [results.html](https://rowanp4069.github.io/Brisbane-River-tides/results.html) | Every report and field observation so far, by reach |
-| Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox carrying the model on above Kholo Creek with named guesses |
 | Data status | [status.html](https://rowanp4069.github.io/Brisbane-River-tides/status.html) | Whether the data collection is keeping up: per source, the last run, the buffer at the source and 7 days of coverage; open a source for its units, runs per day and rules |
 
 ## Height predictions
