@@ -17,6 +17,7 @@ Placeholders marked `TODO` are things I couldn't confirm from here. Fill them in
 | `places.csv` | Clubs on the rivers (rowing, canoe, sailing, dragon boat), as landmarks | Rowing Queensland's club list, OpenStreetMap and the project owner (roadmap item 24) |
 | `qld_watercourse_bremer_river.geojson` | Bremer River segments of the same QLD watercourse lines layer, as downloaded | QLD Department of Resources spatial service |
 | `centreline_bremer.csv` | Bremer River centreline, km 0 at the confluence with the Brisbane, 30 km upstream | Derived by `build_centreline.py --river bremer` from the file above |
+| `sources.toml` | The collected data sources: storage, collectors, retention at source, and when to warn | The project's own list (roadmap item 17), checked by `sources.py` |
 
 ---
 
@@ -274,6 +275,16 @@ Derived by `build_centreline.py --river bremer`: the shortest path through the B
 
 - The centreline follows the mapped main channel. It is not a navigation channel or thalweg.
 - Station chainage inherits the ~1 km uncertainty of the station positions (see `stations.csv`). `build_centreline.py` only rewrites `stations.csv` when run with `--write-stations`.
+
+---
+
+## `sources.toml`
+
+- **What:** one entry per collected data source (council, BoM, MSQ and storm tide gauges, the hand-filled 540063 table, flow reports), plus planned ones (cameras, field observations, freshwater flow) as placeholders. The collection status pages (roadmap item 17) are built from it. Added 2026-11-29.
+- **Fields:** `id`, `name`, `kind`, `status` (`active` or `planned`), `stored_at` (branch and folder), `collectors` (from the `[collectors]` table: `github_actions`, `local_timer`, `hand`; the same labels end the collectors' commit messages), `cadence`, `units_from` (where the list of units, such as gauges, comes from: the lists stay in the collector or `bom/stations.csv` and aren't copied here), `value_units`, `expected` (readings per unit per day; rules in the file's header), `event_units`, `retention_at_source`, `recoverable`, `warn_after`, `alert_after`, `unit_silent_after`.
+- **Thresholds** are on the age of the last successful collector run for the source. A unit is silent when its newest reading lags its source's newest reading by more than `unit_silent_after`. The values were set from the readings of 18 to 28 Nov 2026: the longest normal gap was 8 h for a council gauge (Jindalee) and 7.1 h for a BoM gauge.
+- **Logical names only.** Nothing in this file names a machine, path or account; machine details for the private status page are kept outside the repository.
+- **Changing it:** edit the file, then run `python sources.py`, which checks it (durations, known collectors, warn before alert, alert before a recoverable source's readings expire) and lists the sources.
 
 ---
 

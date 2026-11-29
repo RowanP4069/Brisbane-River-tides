@@ -1,0 +1,153 @@
+# Collected data sources: what each one is, where it is stored, who collects it, and
+# when to worry about it. Read by sources.py; the collection status pages (roadmap
+# item 17) are built from it. Logical names only: machine details for the private
+# status page live in a local file outside the repository.
+#
+# Durations are text: a number and a unit, min, h or d ("15min", "36h", "7d").
+# Thresholds are on the age of the last successful collector run for the source, so
+# they work the same for a source that keeps a week and one that keeps only its
+# latest reading. The status page also shows the buffer: retention minus that age.
+#
+# expected (readings per unit per day) is one of:
+#   a number           a fixed rate (the Bar every minute: 1440)
+#   "median_count"     the unit's own median daily count over expected_window_days
+#                      (for sources whose gaps are normal at the source, collected in full)
+#   "median_interval"  24 h divided by the unit's median gap between readings over
+#                      expected_window_days (for sources where collection itself can
+#                      miss readings: long gaps don't move the median gap)
+#   "count_only"       no expected rate: counts are shown, not a percentage
+# event_units lists units that report only when the level changes: count only.
+# A unit is silent when its newest reading lags its own source's newest reading by
+# more than unit_silent_after, so a collector outage shows as one source problem.
+
+version = 1
+
+[defaults]
+expected_window_days = 14   # days used for median_count and median_interval
+learning_days = 3           # a unit with fewer days of data than this isn't judged yet
+
+[collectors.github_actions]
+name = "GitHub Actions"
+[collectors.local_timer]
+name = "Scheduled job outside GitHub"
+[collectors.hand]
+name = "By hand"
+
+[[source]]
+id = "bcc"
+name = "Brisbane City Council river gauges"
+kind = "gauge"
+status = "active"
+stored_at = "gauge-data:bcc/"
+collectors = ["github_actions"]
+cadence = "1d"
+units_from = "collect_gauges.py BCC_GAUGES"
+value_units = "m AHD"
+expected = "median_count"
+retention_at_source = "72h"
+recoverable = true
+warn_after = "36h"
+alert_after = "60h"
+unit_silent_after = "12h"
+
+[[source]]
+id = "msq_bar"
+name = "MSQ Brisbane Bar (Whyte Island), near real time"
+kind = "gauge"
+status = "active"
+stored_at = "gauge-data:msq_bar/"
+collectors = ["local_timer", "github_actions"]
+cadence = "15min"
+units_from = "collect_gauges.py MSQ_BAR_GAUGE"
+value_units = "m above LAT"
+expected = 1440
+retention_at_source = "7d"
+recoverable = true
+warn_after = "2d"
+alert_after = "5d"
+unit_silent_after = "1h"
+
+[[source]]
+id = "cds"
+name = "Queensland storm tide gauges (Coastal Data System)"
+kind = "gauge"
+status = "active"
+stored_at = "gauge-data:cds/"
+collectors = ["github_actions"]
+cadence = "1d"
+units_from = "collect_gauges.py CDS_SITES"
+value_units = "m above LAT"
+expected = 144
+retention_at_source = "7d"
+recoverable = true
+warn_after = "2d"
+alert_after = "5d"
+unit_silent_after = "3h"
+
+[[source]]
+id = "bom"
+name = "Bureau of Meteorology river heights (bulletin IDQ60286)"
+kind = "gauge"
+status = "active"
+stored_at = "gauge-data:bom/"
+collectors = ["local_timer", "github_actions"]
+cadence = "15min"
+units_from = "gauge-data:bom/stations.csv"
+value_units = "m AHD or m LGH, per gauge"
+expected = "median_interval"
+event_units = ["540063"]
+retention_at_source = "0min"   # the bulletin holds only each gauge's latest reading
+recoverable = false            # except 540063, from the web table (bom_filled)
+warn_after = "1h"
+alert_after = "24h"
+unit_silent_after = "8h"
+
+[[source]]
+id = "bom_filled"
+name = "Colleges Crossing 540063 from BoM's web table (IDQ65389), hand-filled"
+kind = "gauge"
+status = "active"
+stored_at = "gauge-data:bom-filled/"
+collectors = ["hand"]
+cadence = "1d"
+units_from = "540063"
+value_units = "m AHD"
+expected = "count_only"
+retention_at_source = "14d"
+recoverable = true
+warn_after = "2d"
+alert_after = "10d"
+
+[[source]]
+id = "reports"
+name = "Flow reports (Report the flow page)"
+kind = "report"
+status = "active"
+stored_at = "reports:reports/"
+collectors = ["github_actions"]
+cadence = "1d"
+expected = "count_only"
+retention_at_source = "forever"   # the responses sheet is never cleared
+recoverable = true
+warn_after = "2d"
+alert_after = "5d"
+
+# Planned: shown as placeholder rows until they are collected.
+
+[[source]]
+id = "cameras"
+name = "River cameras (roadmap item 20)"
+kind = "camera"
+status = "planned"
+
+[[source]]
+id = "field_observations"
+name = "Field observations (data/observations.csv)"
+kind = "observation"
+status = "planned"
+
+[[source]]
+id = "freshwater_flow"
+name = "Freshwater flow (roadmap item 9)"
+kind = "gauge"
+status = "planned"
