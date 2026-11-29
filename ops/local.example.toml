@@ -1,9 +1,18 @@
 # Local settings for collectors that run outside GitHub (roadmap item 17). Copy this
 # file to a folder OUTSIDE your clone of the repository, so it can never be committed,
-# fill in your own paths, and pass its path to the scripts (status.py --local-config).
+# fill in your own paths, and pass its path to the scripts (status.py --local-config,
+# ops/private_status.py --local-config).
 #
 # Nothing here is needed for the GitHub Actions collectors.
 
 # Where status.py keeps the private run record (latest-*.json, runs-YYYY-MM.jsonl):
 # full detail, including error text, so keep it out of the repository too.
 private_status_dir = "/path/outside/your/clone/status"
+
+# Optional, for the private status page (ops/private_status.py, item 17f). It is served
+# on 127.0.0.1 only, so only this machine can open it.
+timer_log = "/path/to/your/collector.log"          # one line per scheduled run
+fill_log = "/path/to/your/fill.log"                # one line per hand fill
+staged_file = "/path/to/your/staged-fill.csv"      # hand-filled readings waiting for the timer
+systemd_units = ["your-collector.timer"]           # user units whose state to show
+port = 8766

@@ -141,12 +141,6 @@ kind = "camera"
 status = "planned"
 
 [[source]]
-id = "field_observations"
-name = "Field observations (data/observations.csv)"
-kind = "observation"
-status = "planned"
-
-[[source]]
 id = "freshwater_flow"
 name = "Freshwater flow (roadmap item 9)"
 kind = "gauge"

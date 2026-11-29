@@ -99,7 +99,9 @@ function ago(ms) { if (!isFinite(ms)) return "–"; const m = Math.round(ms / 60
   return `${(h / 24).toFixed(1)} d`; }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls;
   if (text != null) e.textContent = text; return e; }
-function short(t) { return t ? t.slice(5) : "–"; }   // "MM-DD HH:MM"
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function day(t) { return `${+t.slice(8, 10)} ${MONTHS[+t.slice(5, 7) - 1]}`; }   // "2026-11-29..." -> "29 Nov"
+function short(t) { return t ? `${day(t)}${t.length > 10 ? " " + t.slice(11, 16) : ""}` : "–"; }   // "29 Nov 11:32"
 
 // A live status record is used only if every value it shows passes these checks.
 function validRecord(r, active) {
@@ -143,7 +145,7 @@ function strip(days) {
     let cls = d.coverage == null ? (d.n ? "c-count" : "c-none")
       : d.coverage >= 0.9 ? "c-full" : d.coverage >= 0.5 ? "c-part" : "c-low";
     const b = el("span", cls + (i === days.length - 1 ? " c-today" : ""));
-    b.title = `${d.date}${i === days.length - 1 ? " (so far)" : ""}: ${d.n} reading${d.n === 1 ? "" : "s"}`
+    b.title = `${day(d.date)}${i === days.length - 1 ? " (so far)" : ""}: ${d.n} reading${d.n === 1 ? "" : "s"}`
       + (d.coverage != null ? `, ${Math.round(d.coverage * 100)}% of expected` : "");
     s.append(b);
   });
