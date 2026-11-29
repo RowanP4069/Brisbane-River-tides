@@ -20,7 +20,7 @@ Interactive pages that show the **predicted tide** along the Brisbane River, fro
 - [Measured vs predicted](#measured-vs-predicted)
 - [Report the flow](#report-the-flow)
   - [Results page](#results-page)
-- [Guesswork: Kholo Creek to the weir ruin](#guesswork-kholo-creek-to-the-weir-ruin)
+- [Guesswork: Brisbane Bar to the weir ruin](#guesswork-brisbane-bar-to-the-weir-ruin)
 - [Run it locally](#run-it-locally)
 - [Run your own copy (fork)](#run-your-own-copy-fork)
 - [Data and attribution](#data-and-attribution)
@@ -122,12 +122,11 @@ The **Report the flow** page lets people on the river report which way the water
 - A reach's match rate shows as "m of n" until it has 5 checkable reports, then as a percentage. Reports from one device are counted as one device, so a single keen paddler doesn't look like many confirmations.
 - Above Kholo Creek the page shows the hypotheses under test (`docs/hypotheses.md`) with their running tallies.
 
-## Guesswork: Kholo Creek to the weir ruin
+## Guesswork: Brisbane Bar to the weir ruin
 
-A **sandbox**, not predictions (the "Guesses" link on every page; kept out of search engines). It is the predictions page with the same model to Kholo Creek, carried on to the old weir ruin (km 87.4) with **guesses**, each named and dated in `data/guesses.csv`: G-lag and G-ratio (held at Kholo Creek's values), G-datum (Kholo Creek's LAT in m AHD, so heights can be read against the gauge and level marks) and G-floor (the crests of the gravel runs: above a run the water can't fall below its crest, and the bar shows it "running fresh"). Guess bars are pale and hatched; the project's own field observations are dark markers, with a list under the profile. At the foot of the page a table shows, place by place, how each guess differs from MSQ's published figures (lag in minutes, spring and neap tide range in cm), with the 95% interval where a guess was fitted; the full list of guesses is folded away below it.
+A **sandbox**, not predictions (the "Guesses" link on every page; kept out of search engines). It is the predictions page with **guesses**, each named and dated in `data/guesses.csv`: below Kholo Creek, our own spring and neap ratios (Cairncross Dock to Seventeen Mile Rocks) and lags (Tennyson to Wacol) where our gauges disagree with MSQ's figures; above it, the model carried on to the old weir ruin (km 87.4) with G-lag and G-ratio (held at Kholo Creek's values), G-datum (Kholo Creek's LAT in m AHD, so heights can be read against the gauge and level marks) and G-floor (the crests of the gravel runs: above a run the water can't fall below its crest, and the bar shows it "running fresh"). Guess bars are pale and hatched; the project's own field observations are dark markers, with a list under the profile. At the foot of the page a table shows, place by place, how each guess differs from MSQ's published figures (lag in minutes, spring and neap tide range in cm), with the 95% interval where a guess was fitted; the full list of guesses is folded away below it.
 
 - `river_tides.py --sandbox` builds it.
-- Under the profile, a **tidal-head chart** shows everything seen above km 75 (flow reports and our observations) against the predicted Kholo Creek level at the time, with the gravel runs as lines and the guessed crests as ticks. It contains no guesses itself: it is the evidence the G-floor guesses can be checked against.
 - A guess tuned on a day's data can't count as a test on that day (`not_a_test_on`). Changing a guess means a new date on its row; git keeps the old value.
 - Guesses are not hypotheses. Claims tested against data set in advance stay in `docs/hypotheses.md`, and only they can ever reach the Height predictions page.
 

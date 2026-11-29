@@ -468,7 +468,7 @@ SANDBOX_END_FEATURE = "weir-ruin"             # the sandbox reach ends at the ol
 # the MSQ stations are below Kholo.
 SANDBOX_LABELS = {"bridge-colleges-crossing": "Colleges Crossing", "weir-ruin": "Weir ruin"}
 # The sandbox page's <title>, and the tag that keeps it out of search engines.
-SANDBOX_TITLE = "Guesswork: Kholo Creek to the weir ruin"
+SANDBOX_TITLE = "Guesswork: Brisbane Bar to the weir ruin"
 NOINDEX = '<meta name="robots" content="noindex">'
 
 
@@ -858,44 +858,6 @@ def sandbox_features(from_km):
             if fid in f.index and float(f.loc[fid, "km"]) > from_km]
 
 
-HEAD_CHART_KM = 75.0          # the tidal-head chart shows reports from here upstream
-
-
-def head_chart(bar, bar_msl, st, features, obs, to_km):
-    """Data for the Guesswork page's tidal-head chart: what was seen above about km 75,
-    against the predicted Kholo Creek level at the time (MSQ's figures; no guesses).
-
-    reports: accepted flow reports (the reports branch, as on the results page).
-    observations: our field observations, with the Kholo level range over each one as
-      recorded in observations.csv (kholo_min_m, kholo_max_m).
-    lines: features drawn across the chart (gravel runs, the ruin), and Kholo Creek.
-    """
-    from build_results import all_reports              # the results page's loader
-    kholo = st.iloc[[-1]][MODEL_COLS].reset_index(drop=True)
-    reports = [r for r in all_reports() if float(r["km"]) >= HEAD_CHART_KM]
-    times = pd.DatetimeIndex([pd.Timestamp(r["time_aest"]) for r in reports])
-    lev = heights(bar, times, kholo, bar_msl)[:, 0] if len(times) else []
-    soon = heights(bar, times + pd.Timedelta(minutes=10), kholo, bar_msl)[:, 0] if len(times) else []
-    out_reports = [{"time": r["time_aest"], "km": float(r["km"]), "dir": r["dir"],
-                    "kholo_m": round(float(h), 3), "kholo_rising": bool(h2 > h)}
-                   for r, h, h2 in zip(reports, lev, soon)]
-    out_obs = []
-    for o in obs.itertuples():
-        if float(o.km_to) < HEAD_CHART_KM or not o.kholo_min_m:
-            continue
-        out_obs.append({"id": o.obs_id, "from": o.time_from_aest, "to": o.time_to_aest,
-                        "km": round((float(o.km_from) + float(o.km_to)) / 2, 2),
-                        "quantity": o.quantity, "value": o.value,
-                        "kholo_min_m": float(o.kholo_min_m), "kholo_max_m": float(o.kholo_max_m)})
-    lines = [{"name": f.name, "km": float(f.km), "kind": f.kind}
-             for f in features.itertuples()
-             if f.kind == "gravel run" or f.feature_id == SANDBOX_END_FEATURE]
-    lines.append({"name": "Kholo Creek (MSQ figures end)", "km": float(st.chainage_km.max()),
-                  "kind": "limit"})
-    return {"from_km": HEAD_CHART_KM, "to_km": to_km, "reports": out_reports,
-            "observations": out_obs, "lines": sorted(lines, key=lambda l: l["km"])}
-
-
 def write_html(payload, template_path, out_path):
     """Inline the payload into the page template and write a single self-contained file.
 
@@ -1016,7 +978,7 @@ def main():
                    "confluence_km": None}]
     pts["river"], pts["path_km"] = 0, pts.chainage_km
     # Branches of the Brisbane (item 19), after its points so their indices are
-    # unchanged. Not on the Guesswork page, which is about Kholo to the weir ruin.
+    # unchanged. Not on the Guesswork page, which follows the Brisbane to the weir ruin.
     if not args.sandbox:
         for rid, row in rivers.load().items():
             if row["parent"] != rivers.DEFAULT:
@@ -1047,7 +1009,6 @@ def main():
     if args.sandbox:
         obs = rivers.only(pd.read_csv(DATA / "observations.csv", dtype=str).fillna(""))
         payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach, lag_reach)
-        payload["sandbox"]["head"] = head_chart(full, bar_msl, st, features, obs, end_km)
         payload["sandbox"]["deltas"] = delta_table(guesses, st, kholo_km)
         payload["sandbox"]["statuses"] = GUESS_STATUSES
         payload["sandbox"]["bar_ranges"] = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
