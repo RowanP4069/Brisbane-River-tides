@@ -1,8 +1,6 @@
 """Tests for ops/private_status.py (roadmap item 17f)."""
 import json
 import sys
-import threading
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ops"))
@@ -47,20 +45,12 @@ def test_render_copes_with_missing_and_bad_files(tmp_path):
     assert "not readable JSON" in page and "Nothing staged" in page and "can&#x27;t read" in page
 
 
-def test_serves_on_loopback_only(tmp_path):
-    assert ps.HOST == "127.0.0.1"
+def test_write_page_is_atomic_and_complete(tmp_path):
     cfg = make(tmp_path)
-    server = ps.ThreadingHTTPServer((ps.HOST, 0), ps.make_handler(cfg))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        port = server.server_address[1]
-        assert server.server_address[0] == "127.0.0.1"
-        body = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode()
-        assert "Collection status" in body
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/../etc/passwd")
-            raise AssertionError("expected 404")
-        except urllib.error.HTTPError as e:
-            assert e.code == 404
-    finally:
-        server.shutdown()
+    out = tmp_path / "private-status.html"
+    out.write_text("old")
+    ps.write_page(cfg, out)
+    page = out.read_text()
+    assert page.startswith("<!doctype html>") and page.endswith("</html>")
+    assert "location.reload()" in page
+    assert not (tmp_path / "private-status.html.tmp").exists()

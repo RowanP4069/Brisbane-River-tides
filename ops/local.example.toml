@@ -9,10 +9,11 @@
 # full detail, including error text, so keep it out of the repository too.
 private_status_dir = "/path/outside/your/clone/status"
 
-# Optional, for the private status page (ops/private_status.py, item 17f). It is served
-# on 127.0.0.1 only, so only this machine can open it.
+# The private status page (ops/private_status.py, item 17f): a plain HTML file that
+# the local collector rewrites after each run. Open it from disk in a browser.
+private_page = "/path/outside/your/clone/private-status.html"
+# Optional, shown on that page:
 timer_log = "/path/to/your/collector.log"          # one line per scheduled run
 fill_log = "/path/to/your/fill.log"                # one line per hand fill
 staged_file = "/path/to/your/staged-fill.csv"      # hand-filled readings waiting for the timer
 systemd_units = ["your-collector.timer"]           # user units whose state to show
-port = 8766

@@ -5,15 +5,15 @@
 The public page (status.html) shows sanitised status. This one shows the full private
 detail that never leaves the machine: each collector job's latest run with its error
 text, the recent runs one by one, push results, the staged hand fill, the scheduled
-job's state, and the end of each log. It is served on 127.0.0.1 only, read-only (one
-page, no actions), and rebuilt from the files on every request.
+job's state, and the end of each log. It is a plain HTML file, written outside the
+repository; the local collector rewrites it at the end of each run, and you open it
+from disk in a browser (bookmark it). Its Refresh button reloads the latest snapshot.
 
   python ops/private_status.py --local-config /path/outside/clone/ops/local.toml
-  then open http://127.0.0.1:8766/ on the same machine (Ctrl+C stops it)
 
 Settings come from the local config (template: ops/local.example.toml):
-private_status_dir (required), and optionally timer_log, fill_log, staged_file,
-systemd_units (user units to show), port.
+private_status_dir and private_page (required), and optionally timer_log, fill_log,
+staged_file, systemd_units (user units to show). --out overrides private_page.
 
 Uses only the standard library.
 """
@@ -25,11 +25,9 @@ import subprocess
 import tomllib
 from collections import deque
 from datetime import datetime, timedelta, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 AEST = timezone(timedelta(hours=10))
-HOST = "127.0.0.1"            # never anything else: this page is for this machine only
 RECENT_RUNS = 60
 LOG_LINES = 25
 
@@ -46,6 +44,7 @@ th { color: #5d6873; }
 pre { background: #1d2329; color: #e8ecef; padding: 8px 10px; border-radius: 6px; overflow-x: auto;
   font-size: 12px; line-height: 1.35; margin: 4px 0; }
 code { font-size: 12px; }
+button { font: inherit; font-size: 12px; padding: 2px 10px; margin-left: 6px; cursor: pointer; }
 """
 
 
@@ -127,8 +126,9 @@ def render(cfg, now=None):
            f"<meta name='viewport' content='width=device-width, initial-scale=1'>"
            f"<meta http-equiv='refresh' content='60'><title>Collection status (private)</title>"
            f"<style>{CSS}</style></head><body><header><h1>Collection status – private, this machine only</h1>"
-           f"<div class='sub'>Built {esc(now.strftime('%Y-%m-%d %H:%M:%S'))} AEST from {esc(pdir)}; "
-           f"refreshes every minute. Public page: "
+           f"<div class='sub'>Snapshot as of {esc(now.strftime('%Y-%m-%d %H:%M'))} AEST, from {esc(pdir)}; "
+           f"rewritten by each timer run, and the page reloads itself every minute"
+           f"<button onclick='location.reload()'>Refresh</button> Public page: "
            f"<a href='https://rowanp4069.github.io/Brisbane-River-tides/status.html'>status.html</a></div>"
            f"</header><main>"]
 
@@ -205,47 +205,25 @@ def render(cfg, now=None):
     return "".join(out)
 
 
-def make_handler(cfg):
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            if self.path not in ("/", "/index.html"):
-                self.send_error(404)
-                return
-            body = render(cfg).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):     # quiet: no access log
-            pass
-
-    return Handler
-
-
-def serve(cfg, port):
-    server = ThreadingHTTPServer((HOST, port), make_handler(cfg))
-    print(f"Private status page: http://{HOST}:{port}/  (this machine only; Ctrl+C to stop)")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+def write_page(cfg, out):
+    """Write the page atomically, so a browser never loads half a file."""
+    out = Path(out)
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text(render(cfg), encoding="utf-8")
+    tmp.replace(out)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--local-config", required=True, help="the local config file (outside the clone)")
-    ap.add_argument("--port", type=int, help="port on 127.0.0.1 (default: the config's port, else 8766)")
-    ap.add_argument("--once", metavar="FILE", help="write the page to FILE instead of serving it")
+    ap.add_argument("--out", help="where to write the page (default: the config's private_page)")
     args = ap.parse_args()
     cfg = load_config(args.local_config)
-    if args.once:
-        Path(args.once).write_text(render(cfg), encoding="utf-8")
-        print("Wrote", args.once)
-        return
-    serve(cfg, args.port or cfg.get("port", 8766))
+    out = args.out or cfg.get("private_page")
+    if not out:
+        raise SystemExit(f"{args.local_config}: set private_page, or pass --out")
+    write_page(cfg, out)
+    print("Wrote", out)
 
 
 if __name__ == "__main__":
