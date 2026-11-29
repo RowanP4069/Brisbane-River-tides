@@ -4,6 +4,7 @@
 #   https://rowanp4069.github.io/Brisbane-River-tides/compare.html measured vs predicted
 #   https://rowanp4069.github.io/Brisbane-River-tides/report.html  report the flow
 #   https://rowanp4069.github.io/Brisbane-River-tides/results.html report the flow (results)
+#   https://rowanp4069.github.io/Brisbane-River-tides/status.html  data status
 # The generated HTML is not committed; each run makes a fresh one.
 #
 # Needs, once: repo Settings -> Pages -> Source: GitHub Actions.
@@ -66,6 +67,10 @@ jobs:
       # Report the flow (results): every report and field observation so far, by reach,
       # with verdicts worked out again against the current model.
       - run: python build_results.py --stamp --out site/results.html
+      # Data status (roadmap item 17e): coverage per source and unit from the data
+      # branches; the page fetches the status/ files live for the ages. Status files that
+      # fail status.py's allowlist are left out with a warning, not a failed build.
+      - run: python build_status.py --stamp --out site/status.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

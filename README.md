@@ -39,6 +39,7 @@ All the pages share a link bar at the top. The site is rebuilt every night and a
 | Report the flow | [report.html](https://rowanp4069.github.io/Brisbane-River-tides/report.html) | Report which way the water was moving (citizen science) |
 | Report the flow (results) | [results.html](https://rowanp4069.github.io/Brisbane-River-tides/results.html) | Every report and field observation so far, by reach |
 | Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox carrying the model on above Kholo Creek with named guesses |
+| Data status | [status.html](https://rowanp4069.github.io/Brisbane-River-tides/status.html) | Whether the data collection is keeping up: per source, the last run, the buffer at the source and 7 days of coverage |
 
 ## Height predictions
 
@@ -148,8 +149,9 @@ You only need this to make pages for other dates or settings, or to work on the 
 | Measured vs predicted | `compare_gauges.py` | `output/compare.html` |
 | Report the flow | `build_report.py` | `output/report.html` |
 | Report the flow (results) | `build_results.py` | `output/results.html` |
+| Data status | `build_status.py` | `output/status.html` |
 
-Measured vs predicted reads the `gauge-data` branch, and the two Report the flow pages read the `reports` branch, so run `git fetch origin gauge-data reports` first.
+Measured vs predicted reads the `gauge-data` branch, the two Report the flow pages read the `reports` branch, and Data status reads both, so run `git fetch origin gauge-data reports` first.
 
 Useful `river_tides.py` options (`--help` lists them all; each script has its own `--help`):
 

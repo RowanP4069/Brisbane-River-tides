@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Brisbane River Tides: data status</title>
+<style>
+  :root { --fg:#1d2329; --muted:#5d6873; --line:#d5dbe0; --bg:#f6f7f8; --panel:#ffffff; --accent:#1f6fb2;
+    --ok:#2e7d32; --ok-bg:#e6f2e7; --warn:#8a4b00; --warn-bg:#fdf0dc; --alert:#a3261b; --alert-bg:#fbe4e1;
+    --grey:#6b7580; --grey-bg:#eceff1; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:8px 16px; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; }
+  header h1 { font-size:16px; margin:0; }
+  header .sub { color:var(--muted); font-size:12px; }
+  /* Links between the pages; the same block is in the other templates. */
+  nav.pages { width:100%; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; }
+  nav.pages a { color:var(--accent); text-decoration:none; }
+  nav.pages a[aria-current] { color:var(--fg); font-weight:600; }
+  main { padding:0 16px 16px; max-width:1100px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin:10px 0; }
+  #attention h2, .box h2 { font-size:14px; margin:0 0 6px; }
+  #attention ul { margin:0; padding-left:18px; }
+  #attention.clear { color:var(--ok); }
+  .src { background:var(--panel); border:1px solid var(--line); border-radius:6px; margin:8px 0; }
+  .src.planned { border-style:dashed; background:transparent; color:var(--muted); }
+  .src summary { list-style:none; cursor:pointer; padding:8px 12px; display:grid; gap:2px 14px;
+    grid-template-columns: 7.5em minmax(14em, 2fr) repeat(3, minmax(9em, 1fr)) auto; align-items:center; }
+  .src summary::-webkit-details-marker { display:none; }
+  .src summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .src .name { font-weight:600; }
+  .src .name small { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+  .cell small { display:block; color:var(--muted); font-size:11px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; text-align:center; }
+  .b-ok { color:var(--ok); background:var(--ok-bg); } .b-warn { color:var(--warn); background:var(--warn-bg); }
+  .b-alert { color:var(--alert); background:var(--alert-bg); } .b-grey { color:var(--grey); background:var(--grey-bg); }
+  .strip { display:inline-flex; gap:2px; vertical-align:middle; }
+  .strip span { width:14px; height:14px; border-radius:2px; display:inline-block; border:1px solid transparent; }
+  .c-full { background:#3d8b40; } .c-part { background:#e0a43a; } .c-low { background:#c2453a; }
+  .c-none { background:#eceff1; border-color:#cfd6db !important; } .c-count { background:#90a4b4; }
+  .c-today { outline:1px dashed var(--muted); outline-offset:1px; }
+  .detail { padding:4px 12px 12px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  th, td { text-align:left; padding:3px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; }
+  td.state-silent { color:var(--alert); font-weight:600; } td.state-learning, td.state-notreporting { color:var(--grey); }
+  .steps { font-size:12px; color:var(--muted); margin:6px 0 0; }
+  .steps b.f { color:var(--alert); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--muted); align-items:center; }
+  footer { padding:6px 16px 14px; font-size:11px; color:var(--muted); max-width:1100px; }
+  footer p { margin:3px 0; } footer a { color:var(--accent); }
+  @media (max-width: 760px) {
+    .src summary { grid-template-columns: 7em 1fr; }
+    .src summary .wide, .src summary > .strip { grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <nav class="pages"><a href="index.html">Height predictions</a><a href="gauges.html">Gauges (measured)</a><a href="compare.html">Measured vs predicted</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="guesswork.html" title="Guesswork: Kholo Creek to the weir ruin (sandbox)">Guesses</a><a href="status.html" aria-current="page">Data status</a></nav>
+  <h1>Data status: is the collection keeping up?</h1>
+  <span class="sub">The readings and reports this site saves, by source. How long since each was last collected is worked out now; coverage is as of the page build.</span>
+  <span class="sub" id="liveNote">Loading the latest status…</span>
+</header>
+<main>
+  <section id="attention" class="box" aria-live="polite"><h2>Needs attention</h2><p>Working it out…</p></section>
+  <div class="legend" aria-hidden="true">
+    <span>Coverage, last 7 days:</span>
+    <span><span class="strip"><span class="c-full"></span></span> 90% or more of expected</span>
+    <span><span class="strip"><span class="c-part"></span></span> 50–90%</span>
+    <span><span class="strip"><span class="c-low"></span></span> under 50%</span>
+    <span><span class="strip"><span class="c-count"></span></span> counted (no expected rate)</span>
+    <span><span class="strip"><span class="c-none"></span></span> nothing / not judged yet</span>
+  </div>
+  <div id="sources"></div>
+</main>
+<footer>
+  <p><b>Status</b> is the age of the last successful collection run for the source: <i>warn</i> and <i>alert</i> after the times in <a href="https://github.com/RowanP4069/Brisbane-River-tides/blob/main/data/sources.toml">data/sources.toml</a>. <b>Buffer</b> is how much longer the source keeps readings we haven't saved: the source's retention minus that age. A source that keeps only its latest reading has no buffer: what isn't caught is lost.</p>
+  <p><b>Coverage</b> compares each unit's readings per day with what it normally sends: a fixed rate, its own 14-day median count, or 24 h over its median gap between readings (so gaps from missed collection runs show as lost coverage). Gauges that report only when the level changes are counted, not judged. A unit is <i>silent</i> when its newest reading lags its source's newest by more than the source allows; <i>not reporting</i> means no readings at all in 14 days (manual or offline gauges).</p>
+  <p>Collectors write the status files in <code>status/</code> on the <a href="https://github.com/RowanP4069/Brisbane-River-tides/tree/gauge-data/status">gauge-data</a> and <a href="https://github.com/RowanP4069/Brisbane-River-tides/tree/reports/status">reports</a> branches, from a fixed list of fields (no free text). Times are AEST (UTC+10). <span id="built"></span></p>
+</footer>
+<script>
+"use strict";
+const DATA = /*__DATA__*/null;
+const AEST_MS = 10 * 3600e3;
+const RESULTS = new Set(["ok", "no_new", "failed"]);
+const CLASSES = new Set(["network", "timeout", "source_format", "git_pull", "git_push", "other"]);
+const TIME_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
+
+// "YYYY-MM-DD HH:MM" in AEST -> ms since epoch.
+function tms(s) { const [d, t] = s.split(" "); const [y, mo, da] = d.split("-").map(Number);
+  const [h, mi] = t.split(":").map(Number); return Date.UTC(y, mo - 1, da, h, mi) - AEST_MS; }
+function durMs(s) { if (s === "forever") return Infinity; const m = /^(\d+)(min|h|d)$/.exec(s);
+  return m ? Number(m[1]) * {min: 60e3, h: 3600e3, d: 86400e3}[m[2]] : NaN; }
+function ago(ms) { if (!isFinite(ms)) return "–"; const m = Math.round(ms / 60e3);
+  if (m < 90) return `${m} min`; const h = m / 60; if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} h`;
+  return `${(h / 24).toFixed(1)} d`; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls;
+  if (text != null) e.textContent = text; return e; }
+function short(t) { return t ? t.slice(5) : "–"; }   // "MM-DD HH:MM"
+
+// A live status record is used only if every value it shows passes these checks.
+function validRecord(r, active) {
+  if (!r || r.version !== 1 || !TIME_RE.test(r.run_time) || !Array.isArray(r.sources) || !Array.isArray(r.steps)) return false;
+  if (!(r.collector in DATA.meta.collectors)) return false;
+  for (const s of r.sources) {
+    if (!active.has(s.source) || !RESULTS.has(s.result)) return false;
+    if (s.newest_reading != null && !TIME_RE.test(s.newest_reading)) return false;
+    if (s.error_class != null && !CLASSES.has(s.error_class)) return false;
+  }
+  for (const s of r.steps) {
+    if (typeof s.step !== "string" || !/^(pull|collect|deliver_fill|previous_push|fetch:[a-z_]+)$/.test(s.step)) return false;
+    if (s.result !== "ok" && s.result !== "failed") return false;
+    if (s.error_class != null && !CLASSES.has(s.error_class)) return false;
+  }
+  return true;
+}
+
+function sourceStatus(src, records, nowMs) {
+  const runs = [];
+  for (const r of records) for (const s of r.sources)
+    if (s.source === src.id) runs.push({run: r, s, t: tms(r.run_time)});
+  runs.sort((a, b) => b.t - a.t);
+  const okRun = runs.find(x => x.s.result !== "failed");
+  const last = runs[0];
+  const res = {runs, okRun, last};
+  if (!okRun) { res.level = "warn"; res.label = runs.length ? "no successful run" : "no status yet"; res.age = NaN; return res; }
+  res.age = nowMs - okRun.t;
+  res.level = res.age > durMs(src.alert_after) ? "alert" : res.age > durMs(src.warn_after) ? "warn" : "ok";
+  res.label = {ok: "ok", warn: "warn", alert: "alert"}[res.level];
+  if (last.s.result === "failed" && res.level === "ok") { res.level = "warn"; res.label = "last run failed"; }
+  const ret = durMs(src.retention_at_source);
+  res.buffer = src.retention_at_source === "forever" ? "kept by the source"
+    : ret === 0 ? "latest reading only" : (ret - res.age > 0 ? ago(ret - res.age) : "readings expiring");
+  return res;
+}
+
+function strip(days) {
+  const s = el("span", "strip");
+  days.forEach((d, i) => {
+    let cls = d.coverage == null ? (d.n ? "c-count" : "c-none")
+      : d.coverage >= 0.9 ? "c-full" : d.coverage >= 0.5 ? "c-part" : "c-low";
+    const b = el("span", cls + (i === days.length - 1 ? " c-today" : ""));
+    b.title = `${d.date}${i === days.length - 1 ? " (so far)" : ""}: ${d.n} reading${d.n === 1 ? "" : "s"}`
+      + (d.coverage != null ? `, ${Math.round(d.coverage * 100)}% of expected` : "");
+    s.append(b);
+  });
+  s.setAttribute("role", "img");
+  s.setAttribute("aria-label", "Coverage, last 7 days: " + days.map(d => d.coverage != null
+    ? `${Math.round(d.coverage * 100)}%` : `${d.n}`).join(", "));
+  return s;
+}
+
+function sourceStrip(src) {   // the source's daily coverage: mean over judged units
+  const n = DATA.meta.strip_days, judged = src.units.filter(u => u.state !== "not reporting");
+  return Array.from({length: n}, (_, i) => {
+    const days = judged.map(u => u.strip[i]);
+    const cov = days.filter(d => d.coverage != null).map(d => d.coverage);
+    return {date: days[0] ? days[0].date : "", n: days.reduce((a, d) => a + d.n, 0),
+            coverage: cov.length ? cov.reduce((a, c) => a + Math.min(c, 1), 0) / cov.length : null};
+  });
+}
+
+function render(records, live) {
+  const nowMs = Date.now(), attention = [];
+  const wrap = document.getElementById("sources"); wrap.replaceChildren();
+  for (const src of DATA.sources) {
+    const d = el("details", "src" + (src.status === "planned" ? " planned" : ""));
+    const sum = el("summary");
+    if (src.status === "planned") {
+      sum.append(el("span", "badge b-grey", "planned"), el("span", "name", src.name));
+      d.append(sum); wrap.append(d); continue;
+    }
+    const st = sourceStatus(src, records, nowMs);
+    const badge = el("span", "badge " + {ok: "b-ok", warn: "b-warn", alert: "b-alert"}[st.level], st.label);
+    const name = el("span", "name", src.name);
+    name.append(el("small", null, `${src.collectors.map(c => DATA.meta.collectors[c] || c).join(" + ")}, ${src.cadence === "1d" ? "daily" : "every " + src.cadence.replace(/(\d)(min|h|d)$/, "$1 $2")}`));
+    const c1 = el("span", "cell wide", st.okRun ? `${ago(st.age)} ago` : "–");
+    c1.append(el("small", null, "last successful run"));
+    const newest = st.okRun && st.okRun.s.newest_reading ? st.okRun.s.newest_reading : src.newest_reading;
+    const c2 = el("span", "cell wide", short(newest)); c2.append(el("small", null, "newest reading"));
+    const c3 = el("span", "cell wide", st.buffer || "–"); c3.append(el("small", null, "buffer at source"));
+    sum.append(badge, name, c1, c2, c3, strip(sourceStrip(src)));
+    d.append(sum);
+    const det = el("div", "detail");
+    const tbl = el("table"), hr = el("tr");
+    for (const h of ["Unit", "Name", "Newest reading", "Expected per day", "State", "Last 7 days"]) hr.append(el("th", null, h));
+    tbl.append(hr);
+    const silent = [];
+    for (const u of src.units) {
+      const tr = el("tr");
+      tr.append(el("td", null, u.unit), el("td", null, u.name), el("td", null, short(u.newest)),
+        el("td", null, u.expected_per_day != null ? String(u.expected_per_day) : "–"),
+        el("td", "state-" + u.state.replace(" ", ""), u.state));
+      const td = el("td"); td.append(strip(u.strip)); tr.append(td); tbl.append(tr);
+      if (u.state === "silent") silent.push(u);
+    }
+    det.append(tbl);
+    if (st.last) {
+      const p = el("p", "steps");
+      p.append(`Latest run ${short(st.last.run.run_time)} (${DATA.meta.collectors[st.last.run.collector] || st.last.run.collector}): `);
+      st.last.run.steps.forEach((s, i) => {
+        if (i) p.append(" · ");
+        const b = el("b", s.result === "failed" ? "f" : "", `${s.step} ${s.result}`
+          + (s.error_class ? ` (${s.error_class})` : "")); p.append(b);
+      });
+      det.append(p);
+    }
+    d.append(det); wrap.append(d);
+    if (st.level !== "ok") attention.push(`${src.name}: ${st.label}` + (st.okRun ? `, last successful run ${ago(st.age)} ago` : ""));
+    if (silent.length) attention.push(`${src.name}: silent – ${silent.map(u => u.name).join(", ")}`);
+  }
+  // Collector-level problems, such as a push that failed.
+  for (const r of records) for (const s of r.steps)
+    if (s.result === "failed" && !s.step.startsWith("fetch:"))
+      attention.push(`${DATA.meta.collectors[r.collector] || r.collector} (${r.job}), run ${short(r.run_time)}: ${s.step.replace("_", " ")} failed (${s.error_class || "other"})`);
+  const box = document.getElementById("attention");
+  box.replaceChildren(el("h2", null, "Needs attention"));
+  if (attention.length) { const ul = el("ul"); attention.forEach(a => ul.append(el("li", null, a))); box.append(ul); box.className = "box"; }
+  else { box.append(el("p", null, "Nothing: every source is keeping up.")); box.className = "box clear"; }
+  if (live !== null) document.getElementById("liveNote").textContent = live
+    ? `Status fetched ${new Date(nowMs + AEST_MS).toISOString().slice(0, 16).replace("T", " ")} AEST.`
+    : "Live status couldn't be fetched: showing the copy from the page build.";
+}
+
+// Each status file: the live copy if it fetched and passed the checks, else the build's copy.
+async function records() {
+  const active = new Set(DATA.sources.filter(s => s.status === "active").map(s => s.id));
+  const jobs = [];
+  for (const [branch, files] of Object.entries(DATA.meta.status_files))
+    for (const f of files) jobs.push(fetch(DATA.meta.status_urls[branch] + f, {cache: "no-store"})
+      .then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(r => ({branch, f, r: validRecord(r, active) ? r : null})));
+  const out = [];
+  let live = 0;
+  for (const {branch, f, r} of await Promise.all(jobs)) {
+    if (r) { out.push(r); live++; }
+    else if (DATA.status[branch] && DATA.status[branch][f]) out.push(DATA.status[branch][f]);
+  }
+  return {out, live};
+}
+
+if (DATA.meta.built) document.getElementById("built").textContent =
+  `Page built ${DATA.meta.built.replace("T", " ")} AEST.` + (DATA.meta.status_left_out ? ` ${DATA.meta.status_left_out} status file(s) failed the check and were left out.` : "");
+const snapshot = Object.values(DATA.status).flatMap(f => Object.values(f));
+render(snapshot, null);               // the build's copy while the live files load
+records().then(({out, live}) => render(out, live > 0)).catch(() => render(snapshot, false));
+</script>
+</body>
+</html>

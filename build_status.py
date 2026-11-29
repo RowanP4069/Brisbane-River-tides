@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Build the collection status page (status.html on the website; roadmap item 17e).
+
+One row per data source in data/sources.toml: whether its collection is keeping up,
+when it last ran, the newest reading, how much the source still holds (the buffer), and
+a coverage strip for the last 7 days; each row opens to a table of its units (gauges,
+sites). Planned sources show as placeholder rows.
+
+Two halves:
+  - Built here, from the data branches: per-unit daily counts over the last
+    expected_window_days, the expected rate (the rules in data/sources.toml), each
+    unit's newest reading, and which units have gone silent. These are as of the build.
+  - Worked out by the page when it opens: the age of each source's last successful
+    collector run and its status (ok, warn, alert), from the status/ files on the data
+    branches, fetched live from GitHub. The build's copy of those files is the fallback.
+
+Every status file is checked against status.py's allowlist before it is used; one that
+fails is left out (its sources show "no status yet") and the build prints a GitHub
+warning, without stopping the rest of the site.
+
+Usage:
+  python build_status.py                                  # write output/status.html
+  python build_status.py --stamp --out site/status.html   # as the website is built
+  python build_status.py --gauge-ref origin/gauge-data --reports-ref origin/reports
+"""
+import argparse
+import csv
+import io
+import json
+import statistics
+import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import sources as source_defs
+import status as status_files
+from collect_gauges import BCC_GAUGES, CDS_SITES, MSQ_BAR_GAUGE
+
+HERE = Path(__file__).parent
+AEST = timezone(timedelta(hours=10))
+RAW = "https://raw.githubusercontent.com/RowanP4069/Brisbane-River-tides/"
+STRIP_DAYS = 7                     # days shown in the coverage strip (today included)
+# Status files each data branch can hold, by collector and job (status.py writes them).
+STATUS_FILES = {"gauge-data": ["local_timer-collect-bom.json", "github_actions-collect-gauges.json",
+                               "github_actions-collect-bom.json"],
+                "reports": ["github_actions-collect-reports.json"]}
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=HERE, check=True, capture_output=True,
+                          text=True).stdout
+
+
+def branch_files(ref, folder):
+    """Names of the files in ref:folder ([] if the folder isn't there)."""
+    try:
+        return [n for n in git("ls-tree", "--name-only", f"{ref}:{folder}").split()]
+    except subprocess.CalledProcessError:
+        return []
+
+
+def read_csvs(ref, folder, months):
+    """Rows of folder/YYYY-MM.csv on ref for the given months."""
+    rows = []
+    names = set(branch_files(ref, folder))
+    for m in months:
+        if f"{m}.csv" in names:
+            rows += list(csv.DictReader(io.StringIO(git("show", f"{ref}:{folder}/{m}.csv"))))
+    return rows
+
+
+def parse_time(t):
+    return datetime.strptime(t[:16], "%Y-%m-%d %H:%M")
+
+
+# ---- units and readings per source --------------------------------------------------
+
+def bom_stations(ref):
+    try:
+        text = git("show", f"{ref}:bom/stations.csv")
+    except subprocess.CalledProcessError:
+        return {}
+    out = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        river = (r.get("river") or "brisbane").capitalize()
+        out[r["gauge"]] = f"{river} River at {r['name']}"
+    return out
+
+
+def readings(sid, refs, months):
+    """{unit: [times]} and {unit: name} for one source, from its data branch."""
+    g, rp = refs["gauge-data"], refs["reports"]
+    if sid == "bcc":
+        names = dict(BCC_GAUGES)
+        rows = read_csvs(g, "bcc", months)
+    elif sid == "msq_bar":
+        names = {MSQ_BAR_GAUGE: "Brisbane Bar (Whyte Island)"}
+        rows = read_csvs(g, "msq_bar", months)
+    elif sid == "cds":
+        names = dict(CDS_SITES)
+        rows = read_csvs(g, "cds", months)
+    elif sid == "bom":
+        names = bom_stations(g)
+        rows = read_csvs(g, "bom", months)
+    elif sid == "bom_filled":
+        names = {"540063": "Brisbane River at Colleges Crossing (web table)"}
+        try:
+            rows = list(csv.DictReader(io.StringIO(git("show", f"{g}:bom-filled/540063.csv"))))
+        except subprocess.CalledProcessError:
+            rows = []
+    elif sid == "reports":
+        names = {"reports": "Flow reports (by time sent)"}
+        rows = [{"time_aest": r["submitted_aest"], "gauge": "reports"}
+                for r in read_csvs(rp, "reports", months)]
+    else:
+        return {}, {}
+    times = {u: [] for u in names}
+    for r in rows:
+        u = r.get("gauge")
+        if u in times:
+            times[u].append(parse_time(r["time_aest"]))
+    return {u: sorted(set(ts)) for u, ts in times.items()}, names
+
+
+# ---- expected rate and coverage -----------------------------------------------------
+
+def expected_per_day(rule, times, window_start, today_start, unit, event_units):
+    """Expected readings per day for a unit, or None (count only / not enough data)."""
+    if unit in event_units or rule == "count_only":
+        return None
+    if isinstance(rule, int):
+        return float(rule)
+    past = [t for t in times if window_start <= t < today_start]
+    if rule == "median_count":
+        days = {}
+        for t in past:
+            days[t.date()] = days.get(t.date(), 0) + 1
+        first = min(days) if days else None
+        if first is None:
+            return None
+        counts = [days.get(first + timedelta(d), 0)
+                  for d in range((today_start.date() - first).days)]
+        return float(statistics.median(counts)) if counts else None
+    if rule == "median_interval":
+        gaps = [(b - a).total_seconds() / 60 for a, b in zip(past, past[1:]) if b > a]
+        return 1440.0 / statistics.median(gaps) if gaps else None
+    return None
+
+
+def unit_entry(unit, name, times, src, defaults, now, source_newest):
+    window = defaults["expected_window_days"]
+    today = datetime(now.year, now.month, now.day)
+    window_start = today - timedelta(days=window)
+    event_units = set(src.get("event_units", []))
+    recent = [t for t in times if t >= window_start]
+    data_days = len({t.date() for t in recent if t < today})
+    exp = expected_per_day(src["expected"], times, window_start, today, unit, event_units)
+    learning = data_days < defaults["learning_days"] and src["expected"] != "count_only" \
+        and unit not in event_units
+    strip = []
+    for d in range(STRIP_DAYS - 1, -1, -1):
+        day = today - timedelta(days=d)
+        n = sum(1 for t in recent if day <= t < day + timedelta(days=1))
+        # Today so far: up to the source's newest reading (a daily collector has only
+        # reached its last run), not up to now.
+        upto = min(now, source_newest) if source_newest else now
+        frac = 1.0 if d else max((upto - today).total_seconds() / 86400, 1 / 96)
+        cov = round(min(n / (exp * frac), 1.5), 3) if exp and not learning else None
+        strip.append({"date": day.strftime("%Y-%m-%d"), "n": n, "coverage": cov})
+    newest = max(times) if times else None
+    silent_after = src.get("unit_silent_after")
+    if not recent:
+        state = "not reporting"            # nothing in the window: manual or offline gauge
+    elif learning:
+        state = "learning"
+    elif silent_after and source_newest and newest and \
+            source_newest - newest > source_defs.duration(silent_after):
+        state = "silent"
+    else:
+        state = "ok"
+    return {"unit": unit, "name": name, "newest": newest.strftime("%Y-%m-%d %H:%M") if newest else None,
+            "expected_per_day": round(exp, 1) if exp and not learning else None,
+            "state": state, "strip": strip}
+
+
+# ---- status files ---------------------------------------------------------------------
+
+def status_snapshot(refs):
+    """{branch: {file name: record}} for every status file that passes the allowlist."""
+    out, bad = {}, []
+    for branch, ref in refs.items():
+        out[branch] = {}
+        for name in branch_files(ref, "status"):
+            if not name.endswith(".json"):
+                continue
+            try:
+                rec = json.loads(git("show", f"{ref}:status/{name}"))
+                status_files.check_public(rec)
+                if name != f"{rec['collector']}-{rec['job']}.json":
+                    raise status_files.Invalid("file name")
+            except (ValueError, KeyError, TypeError, status_files.Invalid) as e:
+                bad.append(f"{branch}:status/{name} ({type(e).__name__}: {e})")
+                continue
+            out[branch][name] = rec
+    for b in bad:
+        print(f"::warning title=Status file left out::{b} failed the allowlist check")
+    return out, bad
+
+
+def build_payload(refs, now, built=None):
+    data = source_defs.load()
+    defaults = data["defaults"]
+    window = defaults["expected_window_days"]
+    months = sorted({(now - timedelta(days=d)).strftime("%Y-%m") for d in range(window + 1)})
+    snapshot, bad = status_snapshot(refs)
+    out_sources = []
+    for src in data["source"]:
+        entry = {"id": src["id"], "name": src["name"], "kind": src["kind"], "status": src["status"]}
+        if src["status"] != "active":
+            out_sources.append(entry)
+            continue
+        for k in ("stored_at", "collectors", "cadence", "retention_at_source", "recoverable",
+                  "warn_after", "alert_after", "unit_silent_after", "expected"):
+            if k in src:
+                entry[k] = src[k]
+        times, names = readings(src["id"], refs, months)
+        all_times = [t for ts in times.values() for t in ts]
+        newest = max(all_times) if all_times else None
+        units = [unit_entry(u, names.get(u, u), times.get(u, []), src, defaults, now, newest)
+                 for u in sorted(names, key=lambda u: names[u])]
+        entry["units"] = units
+        entry["newest_reading"] = newest.strftime("%Y-%m-%d %H:%M") if newest else None
+        out_sources.append(entry)
+    meta = {"timezone": "AEST (UTC+10)", "now": now.strftime("%Y-%m-%d %H:%M"),
+            "window_days": window, "strip_days": STRIP_DAYS,
+            "collectors": {k: v["name"] for k, v in data["collectors"].items()},
+            "status_urls": {b: RAW + b + "/status/" for b in refs},
+            # The files the page fetches live (raw.githubusercontent can't list a folder).
+            "status_files": {b: sorted(set(STATUS_FILES[b]) | set(snapshot.get(b, {}))) for b in refs},
+            "status_left_out": len(bad)}
+    if built is not None:
+        meta["built"] = built.strftime("%Y-%m-%dT%H:%M")
+    return {"meta": meta, "sources": out_sources, "status": snapshot}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", default=str(HERE / "output" / "status.html"))
+    ap.add_argument("--template", default=str(HERE / "web" / "status_template.html"))
+    ap.add_argument("--gauge-ref", default="origin/gauge-data")
+    ap.add_argument("--reports-ref", default="origin/reports")
+    ap.add_argument("--now", help="pretend it is this AEST time, YYYY-MM-DD HH:MM (tests)")
+    ap.add_argument("--stamp", action="store_true", help="show on the page when it was built (AEST)")
+    args = ap.parse_args()
+    now = parse_time(args.now) if args.now else datetime.now(AEST).replace(tzinfo=None, second=0, microsecond=0)
+    payload = build_payload({"gauge-data": args.gauge_ref, "reports": args.reports_ref}, now,
+                            now if args.stamp else None)
+    html = Path(args.template).read_text(encoding="utf-8")
+    marker = "/*__DATA__*/null"
+    if html.count(marker) != 1:
+        raise SystemExit(f"Template must contain {marker} exactly once: {args.template}")
+    text = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(html.replace(marker, text), encoding="utf-8")
+    print("Wrote", args.out, f"({len(text) // 1024} KB of data;",
+          f"{payload['meta']['status_left_out']} status files left out)")
+
+
+if __name__ == "__main__":
+    main()
