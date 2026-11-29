@@ -77,12 +77,11 @@
   #deltaWrap table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
   #deltaWrap th, #deltaWrap td { padding:3px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   #deltaTable td, #deltaTable th { text-align:right; }
-  #deltaTable td:nth-child(-n+2), #deltaTable th:nth-child(-n+2),
+  #deltaTable td:first-child, #deltaTable th:first-child,
   #deltaTable td:last-child, #deltaTable th:last-child { text-align:left; }
-  #deltaTable td:nth-child(n+3):nth-child(-n+6) { white-space:nowrap; }
-  #deltaTable tr.first td { border-top:1px solid #c9d1d8; }
+  #deltaTable td:nth-child(n+2):nth-child(-n+6) { white-space:nowrap; }
   /* Narrow screens: keep rows short; the table scrolls sideways in its box instead. */
-  #deltaTable td:nth-child(2) { min-width:9em; }
+  #deltaTable td:first-child { min-width:9em; }
   #deltaTable td:last-child { min-width:16em; }
   #deltaWrap small { color:var(--muted); }
   #deltaWrap [data-tip] { cursor:help; }
@@ -180,9 +179,9 @@
 <!-- Sandbox page only: differences from MSQ's figures (item 35), drawn by renderDeltaTable(). -->
 <section id="deltaWrap" hidden>
   <h2>How the guesses differ from MSQ's published figures</h2>
-  <p class="note">Place by place, from the mouth upstream: each line is our guess minus MSQ's figure, for when the
-    tide arrives (lag) or how big it is (height). <b>±</b> is the 95% interval of a guess where it was fitted to our
-    gauges. Hover over or tap a heading or a value for details, including MSQ's figure.</p>
+  <p class="note">Place by place, upstream from the Brisbane Bar: our guess minus MSQ's figure, for when the tide
+    arrives and how big it is; — where MSQ's figure stands. <b>±</b> is the 95% interval of a guess where it was
+    fitted to our gauges. Hover over or tap a heading or a value for details, including MSQ's figure.</p>
   <div class="scroll"><table id="deltaTable"></table></div>
   <h3>Guesses for the whole reach above Kholo Creek</h3>
   <div class="scroll"><table id="reachTable"></table></div>
@@ -988,9 +987,6 @@ function renderGuessList() {
 // delta_table works both models out with the profile's own functions), and the guesses
 // that apply to the whole reach above Kholo. Details on hover (title) or tap (#dtip).
 const DELTA_HEAD = () => [
-  ["Type", "What is guessed on this line. lag: how long after the Brisbane Bar the tide arrives here. "
-    + "height: how big the tide is here (its range from low to high water). none: no guess here; MSQ's figures "
-    + "stand, shown for reference."],
   ["Place", "MSQ stations, the gauges where a guess was fitted, and features above Kholo Creek, from the mouth "
     + "upstream. km is the distance along the river from the Brisbane Bar gauge."],
   ["Tide arrives: guess − MSQ (min)", "Minutes later (+) or earlier (−) that the guess has the tide arriving, "
@@ -1003,9 +999,9 @@ const DELTA_HEAD = () => [
   ["Height zero (LAT, m AHD)", "Where this place's Lowest Astronomical Tide, the zero of its heights on this page, "
     + "sits on the Australian Height Datum. survey mark: from MSQ's mark there. interpolated: a straight line "
     + "between marks (a guess, used by the m AHD view). G-datum: Kholo Creek's mark, held above Kholo."],
-  ["Tides fitted (n)", "How many measured tides the guess on this line was fitted to. Blank where a value is "
-    + "interpolated, extended or held."],
-  ["Guesses used", "The rows of data/guesses.csv behind this line. Hover over or tap one for where it comes from."],
+  ["Tides fitted (n)", "How many measured tides the guesses fitted at this place came from (lag and range "
+    + "separately where both were fitted here). Blank where every value is interpolated, extended, held or MSQ's."],
+  ["Guesses used", "The rows of data/guesses.csv behind this place's values. Hover over or tap one for where it comes from."],
 ];
 const DELTA_NAME = { lag: "Tide arrives (lag after the Bar)", spring: "Spring tide size (range)", neap: "Neap tide size (range)" };
 const DELTA_UNIT = { lag: "min", spring: "cm", neap: "cm" };
@@ -1054,21 +1050,16 @@ function renderDeltaTable() {
   const rows = SB.deltas, html = ["<tr>" + DELTA_HEAD().map(([h, t]) => `<th${tipAttr(t)}>${h}</th>`).join("") + "</tr>"];
   const AHD_TIP = { "survey mark": "from MSQ's survey mark here", interpolated: "a straight line between MSQ's "
     + "survey marks either side (a guess)", "G-datum": "G-datum: Kholo Creek's survey mark, held above Kholo" };
-  rows.forEach((r, i) => {
-    const first = i === 0 || rows[i - 1].km !== r.km;
-    const types = rows.filter(x => x.km === r.km).map(x => x.type);
-    const cell = k => r[k] ? deltaCell(r[k], k, r)
-      : (k === "lag" ? !types.includes("lag") : !types.includes("height")) && first
-        ? `<td${tipAttr(`${DELTA_NAME[k]}: no guess here; MSQ's figure stands.`)}>—</td>` : "<td></td>";
-    const fit = r.lag || r.spring;
-    html.push(`<tr${first ? ' class="first"' : ""}><td>${r.type}</td>`
-      + `<td>${first ? `${esc(r.place)} <small>km ${fmtKm(r.km)}</small>` : ""}</td>`
-      + cell("lag") + cell("spring") + cell("neap")
-      + (first ? `<td${tipAttr(`LAT here is ${r.ahd.v.toFixed(3)} m AHD: ${AHD_TIP[r.ahd.src]}.`)}>`
-        + `${r.ahd.v.toFixed(3)} <small>${esc(r.ahd.src)}</small></td>` : "<td></td>")
-      + `<td>${fit && fit.how === "anchor" ? fit.n : ""}</td>`
+  const same = k => `<td${tipAttr(`${DELTA_NAME[k]}: no guess here; MSQ's figure stands.`)}>—</td>`;
+  for (const r of rows) {
+    const fits = [["lag", r.lag], ["range", r.spring]].filter(([, c]) => c && c.how === "anchor");
+    html.push(`<tr><td>${esc(r.place)} <small>km ${fmtKm(r.km)}</small></td>`
+      + ["lag", "spring", "neap"].map(k => r[k] ? deltaCell(r[k], k, r) : same(k)).join("")
+      + `<td${tipAttr(`LAT here is ${r.ahd.v.toFixed(3)} m AHD: ${AHD_TIP[r.ahd.src]}.`)}>`
+      + `${r.ahd.v.toFixed(3)} <small>${esc(r.ahd.src)}</small></td>`
+      + `<td>${fits.length > 1 ? fits.map(([w, c]) => `${c.n} <small>${w}</small>`).join(", ") : fits.length ? fits[0][1].n : ""}</td>`
       + `<td>${r.used.map(gid).join(", ")}</td></tr>`);
-  });
+  }
   $("deltaTable").innerHTML = html.join("");
   const reach = SB.guesses.filter(g => !/^G-(lag|neap|spring)-/.test(g.id));
   $("reachTable").innerHTML = "<tr><th>Guess</th><th>Value</th><th>How it was set</th></tr>" + reach.map(g =>

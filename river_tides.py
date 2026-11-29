@@ -760,9 +760,10 @@ def delta_table(guesses, st, from_km):
     apply_guess_lag_ratio, apply_guess_ratios and apply_guess_lags for the guesses), so
     the table can't disagree with the page.
 
-    A place gets a 'lag' row if its lag is guessed and a 'height' row if its spring or
-    neap ratio is guessed (shown as tide range in cm at the Bar's spring and neap
-    ranges), or one 'none' row if neither (MSQ's figures stand there). Each value cell:
+    One row per place, mouth to upstream: lag (if guessed there), spring and neap (if
+    its spring or neap ratio is guessed, as tide range in cm at the Bar's spring and
+    neap ranges), each None where MSQ's figure stands; used lists the guesses behind the
+    row. Each value cell:
     g (guess) and p (MSQ; None above Kholo), and how: 'anchor' (with the guess's id,
     status, n, pm and sd, pm and sd in the cell's unit), 'interpolated' (between
     anchors), 'extended' (beyond the last anchor at the last stretch's rate), 'held'
@@ -826,8 +827,7 @@ def delta_table(guesses, st, from_km):
             how = "anchor" if at else ("extended" if above and k > up_lag[-1][0] else "interpolated")
             if above and len(ids) == 1 and not at:
                 ids = [up_lag[-2][1], ids[0]]           # the last stretch, carried on
-            out.append(dict(base, type="lag", used=ids,
-                            lag=cell(lg, None if above else lp, how, ids[0] if at else None)))
+            out.append(dict(used=ids, lag=cell(lg, None if above else lp, how, ids[0] if at else None)))
         rg = {c: float(gs[f"ratio_{c}"][i]) for c in ("spring", "neap")}
         rp = {c: float(pub[f"ratio_{c}"][i]) for c in ("spring", "neap")}
         if above or max(abs(rg[c] - rp[c]) for c in rg) > 1e-9:
@@ -845,9 +845,13 @@ def delta_table(guesses, st, from_km):
                     ids = [x for pair in _bracket(k, [(a, v["spring"]) for a, v in anchors])
                            for x in (pair, pair.replace("G-spring-", "G-neap-"))]
             ranges = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
-            out.append(dict(base, type="height", used=ids, **{
+            out.append(dict(used=ids, **{
                 c: cell(rg[c], None if above else rp[c], how, aid.get(c), ranges[c] * 100) for c in rg}))
-        rows += out or [dict(base, type="none", used=[])]
+        row = dict(base, lag=None, spring=None, neap=None, used=[])
+        for o in out:
+            row["used"] += o.pop("used")
+            row.update(o)
+        rows.append(row)
     return rows
 
 
