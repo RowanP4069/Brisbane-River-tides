@@ -39,7 +39,12 @@ jobs:
       # Standard library only, so the runner's own Python is enough.
       # BoM river heights have their own 15-min workflow (collect-bom.yml).
       - name: Collect
-        run: python3 code/collect_gauges.py --out data --sources bcc msq_bar cds
+        run: python3 code/collect_gauges.py --out data --sources bcc msq_bar cds --results "$RUNNER_TEMP/results.json"
+      # Sanitised public status (roadmap item 17d), committed with the data. Runs even if
+      # the collector failed; the results file stays outside the data folder.
+      - name: Write status
+        if: always()
+        run: python3 code/status.py write --collector github_actions --job collect-gauges --out data/status --results "$RUNNER_TEMP/results.json"
       # Runs even if one source failed, so the other source's readings are kept.
       # The job still shows as failed (and GitHub emails) when the script did.
       - name: Commit new readings
@@ -78,13 +83,20 @@ jobs:
           ref: reports
           path: data
       - name: Collect
-        run: python3 code/collect_reports.py --out data
+        id: collect
+        run: python3 code/collect_reports.py --out data --results "$RUNNER_TEMP/results.json"
+      - name: Write status
+        if: always()
+        run: python3 code/status.py write --collector github_actions --job collect-reports --out data/status --results "$RUNNER_TEMP/results.json"
+      # If collecting failed, only the status is committed: the reports folder may be
+      # half rewritten.
       - name: Commit changes
+        if: always()
         working-directory: data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          if [ "${{ steps.collect.outcome }}" = "success" ]; then git add -A; else git add status; fi
           if git diff --cached --quiet; then
             echo "No change."
           else

@@ -38,8 +38,13 @@ jobs:
           ref: gauge-data
           path: data
       - name: Collect
-        run: python3 code/collect_gauges.py --out data --sources bom
+        run: python3 code/collect_gauges.py --out data --sources bom --results "$RUNNER_TEMP/results.json"
+      # Sanitised public status (roadmap item 17d), committed with the data.
+      - name: Write status
+        if: always()
+        run: python3 code/status.py write --collector github_actions --job collect-bom --out data/status --results "$RUNNER_TEMP/results.json"
       - name: Commit new readings
+        if: always()
         working-directory: data
         run: |
           git config user.name "github-actions[bot]"

@@ -175,8 +175,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", required=True, help="folder to write into (reports branch checkout)")
     ap.add_argument("--csv", help="read this saved CSV instead of fetching the published one")
+    ap.add_argument("--results", help="also write the run's result to this JSON file, for "
+                    "status.py (roadmap item 17d); keep it out of the data folder")
     args = ap.parse_args()
+    try:
+        collect(args)
+    except Exception as e:
+        if args.results:
+            write_results(args.results, {"ok": False, "error_type": type(e).__name__,
+                                         "error_text": str(e)})
+        raise
 
+
+def write_results(path, result):
+    Path(path).write_text(json.dumps({"sources": {"reports": result}}, indent=1) + "\n")
+
+
+def collect(args):
     text = Path(args.csv).read_text() if args.csv else fetch_csv(PUBLIC_CSV)
     rows = list(csv.DictReader(io.StringIO(text)))
     hidden, hidden_devices = hidden_lists()
@@ -216,6 +231,10 @@ def main():
     saved.update({ident(r): r for r in accepted})
     keep = [r for r in saved.values() if not is_hidden(r)]
     print(f"{n_saved} reports already saved, {len(keep)} after this run")
+    if args.results:
+        write_results(args.results, {"ok": True, "fetched": len(rows),
+                                     "new_or_changed": len(keep) - n_saved,
+                                     "newest_reading": max((r["submitted_aest"][:16] for r in keep), default=None)})
     by_month = {}
     for r in sorted(keep, key=lambda r: (r["time_aest"], r["submitted_aest"])):
         by_month.setdefault(r["time_aest"][:7], []).append(r)

@@ -1,0 +1,9 @@
+# Local settings for collectors that run outside GitHub (roadmap item 17). Copy this
+# file to a folder OUTSIDE your clone of the repository, so it can never be committed,
+# fill in your own paths, and pass its path to the scripts (status.py --local-config).
+#
+# Nothing here is needed for the GitHub Actions collectors.
+
+# Where status.py keeps the private run record (latest-*.json, runs-YYYY-MM.jsonl):
+# full detail, including error text, so keep it out of the repository too.
+private_status_dir = "/path/outside/your/clone/status"

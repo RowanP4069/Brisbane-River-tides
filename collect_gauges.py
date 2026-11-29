@@ -264,8 +264,11 @@ def main():
     ap.add_argument("--out", required=True, help="folder to write into (gauge-data checkout)")
     ap.add_argument("--sources", nargs="+", choices=sources, default=sources,
                     help="which sources to fetch (default: all)")
+    ap.add_argument("--results", help="also write each source's result to this JSON file, "
+                    "for status.py (roadmap item 17d); keep it out of the data folder")
     args = ap.parse_args()
     out = Path(args.out)
+    results = {}
 
     def bom():
         rows, stations = fetch_bom()
@@ -282,12 +285,18 @@ def main():
             continue
         try:
             rows = fetcher()
+            changed = merge(out / name, rows, fields)
         except Exception as e:            # network or format problem: report, carry on
             print(f"{name}: FAILED: {e}")
             failed.append(name)
+            results[name] = {"ok": False, "error_type": type(e).__name__, "error_text": str(e)}
             continue
         span = f"{min(r[0] for r in rows)} to {max(r[0] for r in rows)}" if rows else "no rows"
-        print(f"{name}: {len(rows)} readings ({span} AEST), {merge(out / name, rows, fields)} new or changed")
+        print(f"{name}: {len(rows)} readings ({span} AEST), {changed} new or changed")
+        results[name] = {"ok": True, "fetched": len(rows), "new_or_changed": changed,
+                         "newest_reading": max(r[0] for r in rows) if rows else None}
+    if args.results:
+        Path(args.results).write_text(json.dumps({"sources": results}, indent=1) + "\n")
     if failed:
         raise SystemExit(f"Failed: {', '.join(failed)}")   # non-zero exit: GitHub emails
 
