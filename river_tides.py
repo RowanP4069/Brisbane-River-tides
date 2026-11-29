@@ -445,6 +445,8 @@ def build_payload(frames, pts, h, bar_msl, step_min, stations, full_bar, hours,
             "ratio_spring": pts.ratio_spring.round(4).tolist(),
             "ratio_neap": pts.ratio_neap.round(4).tolist(),
             "msl_m": pts.msl_m.round(3).tolist(),
+            # Guesswork page only (item 29): points whose ratios are guessed below Kholo.
+            **({"guess_ratio": pts.guess_ratio.astype(bool).tolist()} if "guess_ratio" in pts else {}),
         },
         # heights[frame][point]
         "heights": np.round(h, 3).tolist(),
@@ -466,13 +468,24 @@ SANDBOX_TITLE = "Guesswork: Kholo Creek to the weir ruin"
 NOINDEX = '<meta name="robots" content="noindex">'
 
 
+def _expand_days(s):
+    """not_a_test_on: dates separated by ';', each a day or a run 'YYYY-MM-DD..YYYY-MM-DD'."""
+    out = []
+    for part in [p for p in s.split(";") if p]:
+        a, _, b = part.partition("..")
+        out += [f"{d:%Y-%m-%d}" for d in pd.date_range(a, b or a, freq="D")] if b else [a]
+    return out
+
+
 def load_guesses(path):
     """data/guesses.csv, one row per guess, indexed by id. not_a_test_on becomes a list
     of dates (a guess tuned on a day's data can't count as a test on that day)."""
     g = pd.read_csv(path, dtype={"not_a_test_on": str, "feature_id": str})
-    g["not_a_test_on"] = g.not_a_test_on.fillna("").map(lambda s: [d for d in s.split(";") if d])
+    # As written, for the page's list ("A..B" is a run of days, A to B inclusive).
+    g["not_a_test_text"] = g.not_a_test_on.fillna("").str.replace("..", " to ", regex=False).str.replace(";", ", ")
+    g["not_a_test_on"] = g.not_a_test_on.fillna("").map(_expand_days)
     g["feature_id"] = g.feature_id.fillna("")
-    for need in ["G-lag", "G-ratio", "G-datum"]:
+    for need in ["G-lag", "G-ratio-spring", "G-ratio-neap", "G-datum"]:
         if need not in set(g.id):
             raise SystemExit(f"{path}: no row for {need}")
     if g.id.duplicated().any():
@@ -481,18 +494,75 @@ def load_guesses(path):
 
 
 def apply_guess_lag_ratio(pts, guesses, from_km):
-    """Points above from_km (Kholo Creek) take G-lag and G-ratio. Their MSL stays at
-    Kholo Creek's (add_corrections holds the last station's value), so their heights
-    are on Kholo Creek's LAT. G-ratio is the same on springs and neaps (item 5 left
-    the guesses as they were; item 26)."""
+    """Points above from_km (Kholo Creek) take G-lag, G-ratio-spring and G-ratio-neap
+    (the ratio follows the size of each tide, as below Kholo; item 29). Their MSL stays
+    at Kholo Creek's (add_corrections holds the last station's value), so their heights
+    are on Kholo Creek's LAT. ratio (shown on the page) is the mean of the two."""
     above = pts.chainage_km > from_km + 1e-9
+    rs, rn = (float(guesses.loc[f"G-ratio-{k}", "value"]) for k in ("spring", "neap"))
     pts.loc[above, "lag_min"] = float(guesses.loc["G-lag", "value"])
-    for col in ["ratio", "ratio_spring", "ratio_neap"]:
-        pts.loc[above, col] = float(guesses.loc["G-ratio", "value"])
+    pts.loc[above, "ratio_spring"], pts.loc[above, "ratio_neap"] = rs, rn
+    pts.loc[above, "ratio"] = (rs + rn) / 2
     return pts
 
 
-def sandbox_block(guesses, features, obs, from_km, to_km):
+def guess_ratio_table(guesses, st):
+    """The guessed spring and neap ratios below Kholo (roadmap item 29), or None.
+
+    Rows G-neap-<place> and G-spring-<place> in guesses.csv, each with the place's km,
+    measured at the council gauges. They replace MSQ's ratio_spring and ratio_neap
+    from the MSQ station just below them (lo_km: Cairncross Dock) to the first station
+    above them with spring and neap figures of its own (hi_km: Seventeen Mile Rocks, the
+    first ** station). Stations between with one published ratio for every tide
+    (Indooroopilly) are what the guesses replace, so they are skipped.
+    Returns (lo_km, hi_km, table): table has chainage_km, ratio_spring, ratio_neap for
+    the two end stations and the guessed places, mouth to upstream.
+    """
+    rows = {}
+    for g in guesses.itertuples():
+        for kind in ("neap", "spring"):
+            if g.id.startswith(f"G-{kind}-"):
+                if pd.isna(g.km):
+                    raise SystemExit(f"guesses.csv: {g.id} needs a km")
+                rows.setdefault(g.id[len(f"G-{kind}-"):], {})[kind] = (float(g.km), float(g.value))
+    if not rows:
+        return None
+    anchors = []
+    for slug, kv in rows.items():
+        if set(kv) != {"neap", "spring"} or kv["neap"][0] != kv["spring"][0]:
+            raise SystemExit(f"guesses.csv: G-neap-{slug} and G-spring-{slug} must both be there, at the same km")
+        anchors.append({"chainage_km": kv["neap"][0], "ratio_spring": kv["spring"][1], "ratio_neap": kv["neap"][1]})
+    a = pd.DataFrame(anchors).sort_values("chainage_km")
+    below = st[st.chainage_km < a.chainage_km.min() - 1e-9]
+    above = st[(st.chainage_km > a.chainage_km.max() + 1e-9)
+               & ((st.ratio_spring - st.ratio_neap).abs() > 1e-9)]
+    if below.empty or above.empty:
+        raise SystemExit("guesses.csv: guessed ratios need an MSQ station below them and one "
+                         "with spring and neap figures above them")
+    ends = pd.concat([below.iloc[[-1]], above.iloc[[0]]])[["chainage_km", "ratio_spring", "ratio_neap"]]
+    table = pd.concat([ends, a]).sort_values("chainage_km").reset_index(drop=True)
+    return float(below.chainage_km.iloc[-1]), float(above.chainage_km.iloc[0]), table
+
+
+def apply_guess_ratios(pts, guesses, st):
+    """Points strictly between the guessed reach's end stations take the guessed spring
+    and neap ratios (guess_ratio_table), interpolated along the river as the stations'
+    are; their lag and MSL stay MSQ's, so heights there are on local LAT as usual.
+    Adds pts.guess_ratio (True there). Returns (pts, [lo_km, hi_km] or None)."""
+    t = guess_ratio_table(guesses, st)
+    pts["guess_ratio"] = False
+    if t is None:
+        return pts, None
+    lo, hi, table = t
+    inside = (pts.chainage_km > lo + 1e-9) & (pts.chainage_km < hi - 1e-9)
+    for col in ["ratio_spring", "ratio_neap"]:
+        pts.loc[inside, col] = np.interp(pts.chainage_km[inside], table.chainage_km, table[col])
+    pts.loc[inside, "ratio"] = (pts.ratio_spring + pts.ratio_neap)[inside] / 2
+    pts["guess_ratio"] = inside
+    return pts, [lo, hi]
+
+
+def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None):
     """What the template needs to draw the guess reach (DATA.sandbox).
 
     floors: gravel-run crests (G-floor-*). Above a crest's km the guess height is the
@@ -507,7 +577,8 @@ def sandbox_block(guesses, features, obs, from_km, to_km):
         rows.append({"id": g.id, "dated": g.dated, "value": float(g.value),
                      "unit": g.unit if pd.notna(g.unit) else "",
                      "feature": fe.loc[g.feature_id, "name"] if g.feature_id else "",
-                     "km": km, "not_a_test_on": g.not_a_test_on, "basis": g.basis})
+                     "km": km, "not_a_test_on": g.not_a_test_on, "not_a_test_text": g.not_a_test_text,
+                     "basis": g.basis})
     floors = [{"id": r["id"], "km": r["km"], "crest_m": r["value"], "name": r["feature"]}
               for r in rows if r["id"].startswith("G-floor")]
     if any(f["km"] is None for f in floors):
@@ -538,6 +609,8 @@ def sandbox_block(guesses, features, obs, from_km, to_km):
             "height_m_ahd": float(ahd) if ahd is not None else None,
         })
     return {"from_km": from_km, "to_km": to_km,
+            # Item 29: the reach below Kholo where the ratios are guessed, [lo, hi] km.
+            "ratio_reach": ratio_reach,
             "datum_ahd": float(guesses.loc["G-datum", "value"]),
             "guesses": rows, "floors": sorted(floors, key=lambda f: f["km"]),
             "places": sorted(places, key=lambda p: p["chainage_km"]),
@@ -690,8 +763,10 @@ def main():
 
     pts = sample_centreline(args.centreline, args.spacing_km, end_km)
     pts = add_corrections(pts, st)
+    ratio_reach = None
     if args.sandbox:
         pts = apply_guess_lag_ratio(pts, guesses, kholo_km)
+        pts, ratio_reach = apply_guess_ratios(pts, guesses, st)
     bris_end_km = float(pts.chainage_km.max())
     labels = [dict(s, river=0, path_km=s["chainage_km"]) for s in station_labels(st, args.centreline)]
     river_list = [{"id": rivers.DEFAULT, "name": rivers.load()[rivers.DEFAULT]["name"],
@@ -728,7 +803,7 @@ def main():
                                          for i, rv in enumerate(river_list)}))
     if args.sandbox:
         obs = rivers.only(pd.read_csv(DATA / "observations.csv", dtype=str).fillna(""))
-        payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km)
+        payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach)
         payload["sandbox"]["head"] = head_chart(full, bar_msl, st, features, obs, end_km)
     write_html(payload, args.template, args.out)
     print("Wrote", args.out)

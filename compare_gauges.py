@@ -161,7 +161,8 @@ def gauge_list(stations):
 
 
 def guess_gauge(stations):
-    """Colleges Crossing, with the Guesswork page's guesses for it: G-lag and G-ratio,
+    """Colleges Crossing, with the Guesswork page's guesses for it: G-lag, G-ratio-spring
+    and G-ratio-neap,
     and Kholo Creek's MSL (heights on Kholo Creek's LAT), as river_tides.py --sandbox.
     There are no published lags here. G-floor-cc (0.75 m above Kholo LAT, about
     -0.35 m AHD by G-datum) lies below the gauge's own 0.59 m floor, so it is not
@@ -173,8 +174,10 @@ def guess_gauge(stations):
     return {"sensor_id": GUESS_GAUGE, "short": "Colleges Crossing",
             "name": "Colleges Crossing (BoM 540063)",
             "chainage_km": float(fe.loc[GUESS_FEATURE, "km"]),
-            "lag_min": float(gs.loc["G-lag", "value"]), "ratio": float(gs.loc["G-ratio", "value"]),
-            "ratio_spring": float(gs.loc["G-ratio", "value"]), "ratio_neap": float(gs.loc["G-ratio", "value"]),
+            "lag_min": float(gs.loc["G-lag", "value"]),
+            "ratio": (float(gs.loc["G-ratio-spring", "value"]) + float(gs.loc["G-ratio-neap", "value"])) / 2,
+            "ratio_spring": float(gs.loc["G-ratio-spring", "value"]),
+            "ratio_neap": float(gs.loc["G-ratio-neap", "value"]),
             "msl_m": float(kholo.msl_m), "lag_hw_min": np.nan, "lag_lw_min": np.nan,
             "datum": "AHD", "guess": True,
             # G-datum: Kholo LAT in m AHD, so LAT lies -value below AHD.

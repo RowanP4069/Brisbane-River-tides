@@ -82,7 +82,9 @@
 <header>
   <nav class="pages"><a href="index.html" aria-current="page">Height predictions</a><a href="gauges.html">Gauges (measured)</a><a href="compare.html">Measured vs predicted</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="guesswork.html" title="Guesswork: Kholo Creek to the weir ruin (sandbox)">Guesses</a><a href="status.html">Data status</a></nav>
   <p id="sandboxBanner" hidden>Sandbox. Guesses, not predictions. Above Kholo Creek every height here comes
-    from a named, dated guess (listed at the bottom of the page), not from published tide figures.</p>
+    from a named, dated guess (listed at the bottom of the page), not from published tide figures. Lower down, in
+    the shaded reach where the bars are pale and hatched, the height ratios are our own, measured at the council
+    gauges, in place of MSQ's.</p>
   <h1 id="title">Brisbane River tide height predictions: Brisbane Bar to Kholo Creek, and up the Bremer River to Warrego Highway Bridge</h1>
   <span class="sub" id="subtitle"></span>
 </header>
@@ -277,11 +279,16 @@ function computeWindow(startMs, hours, stepMin) {
 
 // ---- Sandbox (Guesswork page only) ----------------------------------------------------
 // river_tides.py --sandbox adds DATA.sandbox. Points above SB.from_km (Kholo Creek) are
-// GUESSES: their lag and ratio are G-lag and G-ratio (already in DATA.model), their
+// GUESSES: their lag and ratio are G-lag, G-ratio-spring and G-ratio-neap (already in DATA.model), their
 // heights are on Kholo Creek's LAT, and G-floor crests hold the water up above each
 // gravel run (applied in setWindow, after the model). See data/guesses.csv.
 const SB = DATA.sandbox || null;
 const GUESS = P.chainage_km.map(km => !!SB && km > SB.from_km + 1e-9);
+// Item 29: points below Kholo whose spring and neap ratios are our own guesses
+// (SB.ratio_reach); their lag and MSL are MSQ's, so heights are on local LAT as usual.
+// Drawn pale and hatched like the guesses above Kholo (PALE).
+const GUESS_R = P.guess_ratio || P.chainage_km.map(() => false);
+const PALE = GUESS.map((g, p) => g || GUESS_R[p]);
 // FLOOR[p]: the highest guessed crest below point p, or -Infinity (none).
 const FLOOR = P.chainage_km.map(km => !SB ? -Infinity
   : Math.max(-Infinity, ...SB.floors.filter(fl => km > fl.km + 1e-9).map(fl => fl.crest_m)));
@@ -425,7 +432,7 @@ const pale = c => c.map(v => Math.round(v + (255 - v) * GUESS_PALE));
 function barColour(f, p) {
   if (HELD[f][p]) return C_FRESH;
   const c = COLOURS[state.colour](f, p);
-  return GUESS[p] ? pale(c) : c;
+  return PALE[p] ? pale(c) : c;
 }
 // The marked place: a purple used by nothing else on the page.
 const MARK_RGB = [118, 42, 131], MARK_CSS = css(MARK_RGB);
@@ -495,7 +502,8 @@ function fmtTime(iso) {
   return d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }) + " " + iso.slice(11, 16);
 }
 function renderSubtitle() {
-  $("subtitle").textContent = `${SB ? `Predicted to Kholo Creek (km ${SB.from_km}), guessed above it` : "Predicted"}, `
+  const rr = SB && SB.ratio_reach ? `; ratios guessed from km ${SB.ratio_reach[0]} to ${SB.ratio_reach[1]}` : "";
+  $("subtitle").textContent = `${SB ? `Predicted to Kholo Creek (km ${SB.from_km}${rr}), guessed above it` : "Predicted"}, `
     + `${fmtTime(TIMES[0])} to ${fmtTime(TIMES[NF - 1])} AEST, `
     + `${NF} frames every ${STEP_MIN} min, bars every ${SPACING_M} m`;
   $("keyWindow").textContent = WINDOW_LABEL;
@@ -688,11 +696,12 @@ function guessText(f, p) {
 }
 function tipText(f, p) {
   if (GUESS[p]) {
-    return `km ${P.chainage_km[p].toFixed(1)}  (G-lag ${P.lag_min[p].toFixed(0)} min, G-ratio ${P.ratio[p].toFixed(2)})\n`
+    return `km ${P.chainage_km[p].toFixed(1)}  (G-lag ${P.lag_min[p].toFixed(0)} min, G-ratio ${ratioText(p)})\n`
       + guessText(f, p) + "\n"
       + `rate ${rate[f][p] >= 0 ? "+" : ""}${rate[f][p].toFixed(2)} m/h`;
   }
-  return `${riverPrefix(P.river[p])}km ${P.chainage_km[p].toFixed(1)}  (lag ${P.lag_min[p].toFixed(0)} min, ratio ${ratioText(p)})\n`
+  return `${riverPrefix(P.river[p])}km ${P.chainage_km[p].toFixed(1)}  (lag ${P.lag_min[p].toFixed(0)} min, `
+    + `${GUESS_R[p] ? "GUESSED ratio" : "ratio"} ${ratioText(p)})\n`
     + `${H[f][p].toFixed(2)} m above local LAT   ${(H[f][p] - P.msl_m[p]).toFixed(2)} m vs MSL\n`
     + `rate ${rate[f][p] >= 0 ? "+" : ""}${rate[f][p].toFixed(2)} m/h   slope ${slope[f][p] >= 0 ? "+" : ""}${slope[f][p].toFixed(0)} mm/km`;
 }
@@ -761,6 +770,14 @@ function drawProfile() {
     ctx.fillRect(X(KM_MAX), PAD.t, X(SB.from_km) - X(KM_MAX), Ht - PAD.t - PAD.b);
     ctx.fillStyle = "#6b4a00"; ctx.textAlign = "center";
     ctx.fillText("guesses", X((SB.from_km + KM_MAX) / 2), PAD.t + 10);
+    // Item 29: the reach below Kholo with guessed ratios.
+    if (SB.ratio_reach) {
+      const [lo, hi] = SB.ratio_reach, xa = X(lo), xb = X(hi);
+      ctx.fillStyle = "rgba(240,200,110,.18)";
+      ctx.fillRect(Math.min(xa, xb), PAD.t, Math.abs(xb - xa), Ht - PAD.t - PAD.b);
+      ctx.fillStyle = "#6b4a00";
+      ctx.fillText("guessed ratios", X((lo + hi) / 2), PAD.t + 10);
+    }
   }
 
   // Gridlines and y labels
@@ -793,7 +810,7 @@ function drawProfile() {
     const rect = [x - bw / 2, Math.min(Y(v), Y(0)), bw, Math.abs(Y(v) - Y(0)) || 1];
     ctx.fillStyle = css(barColour(f, p));
     ctx.fillRect(...rect);
-    if (GUESS[p]) { ctx.fillStyle = hatch(); ctx.fillRect(...rect); }   // guesses are hatched
+    if (PALE[p]) { ctx.fillStyle = hatch(); ctx.fillRect(...rect); }    // guesses are hatched
   }
   // Sandbox: each guessed run crest, as a dashed line over the reach it holds up (to the
   // next crest or the end). In the "above minimum" view it is shifted like the heights.
@@ -1002,7 +1019,7 @@ function renderHeadChart() {
 function renderGuessList() {
   const rows = SB.guesses.map(g => `<tr><td><b>${esc(g.id)}</b></td><td>${esc(g.dated)}</td>`
     + `<td>${g.value}${g.unit ? " " + esc(g.unit) : ""}${g.km != null ? ` at km ${fmtKm(g.km)}` : ""}</td>`
-    + `<td>${esc(g.basis)}${g.not_a_test_on.length ? ` <i>Not a test on: ${g.not_a_test_on.join(", ")}.</i>` : ""}</td></tr>`);
+    + `<td>${esc(g.basis)}${g.not_a_test_text ? ` <i>Not a test on: ${esc(g.not_a_test_text)}.</i>` : ""}</td></tr>`);
   $("guessList").innerHTML = "<p><b>The guesses</b> (data/guesses.csv). A guess tuned on a day's data can't count "
     + "as a test on that day. Hypotheses with tests set in advance are kept separately, in docs/hypotheses.md; "
     + "nothing on this page is one.</p><table><tr><th>Guess</th><th>Dated</th><th>Value</th><th>Basis</th></tr>"
@@ -1161,7 +1178,7 @@ function markText() {
       + ` · highest ${H[hi][p].toFixed(2)} m ${fmtDayTime(TIMES[hi])}${edge(hi)}`
       + ` · lowest ${H[lo][p].toFixed(2)} m${HELD[lo][p] ? " (run crest)" : ` ${fmtDayTime(TIMES[lo])}${edge(lo)}`}`;
   }
-  return `<b>${where}</b> · ${H[state.frame][p].toFixed(2)} m above LAT, ${trend}`
+  return `<b>${where}</b> · ${H[state.frame][p].toFixed(2)} m above LAT${GUESS_R[p] ? " (guessed ratio)" : ""}, ${trend}`
     + ` · highest ${H[hi][p].toFixed(2)} m ${fmtDayTime(TIMES[hi])}${edge(hi)}`
     + ` · lowest ${H[lo][p].toFixed(2)} m ${fmtDayTime(TIMES[lo])}${edge(lo)}`;
 }

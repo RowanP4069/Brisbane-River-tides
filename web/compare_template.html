@@ -124,7 +124,7 @@
       Dashboard</a>.</li>
     <li><b>Colleges Crossing</b> (Bureau of Meteorology gauge 540063, km 83.8) is above Kholo Creek, where MSQ
       publishes no tide figures and the project makes no predictions. It is compared with the
-      <a href="guesswork.html">Guesswork</a> page's guesses instead (G-lag, G-ratio), so its timing and fitted
+      <a href="guesswork.html">Guesswork</a> page's guesses instead (G-lag, G-ratio-spring and G-ratio-neap), so its timing and fitted
       "LAT below AHD" test those guesses, shown beside G-datum. It reads m AHD in 5 cm steps and nothing below
       0.59 m (BoM's own figure). BoM's series has one-off telemetry glitches (a single reading 0.40 or 0.80 m out,
       back minutes later); these are left out. Freshwater after rain raises the whole level for hours or days and
@@ -347,7 +347,7 @@ function render() {
     // Gauges above Kholo Creek come last, under a band saying what they're compared with.
     if (g.guess && !DATA.gauges[DATA.gauges.indexOf(g) - 1].guess) {
       html += `<tr class="sep"><td colspan="${COLS.length}">Above Kholo Creek: compared with a <a href="guesswork.html">guess</a>, `
-        + "not a prediction (MSQ publishes nothing here). Model columns are the guesses G-lag, G-ratio and, beside "
+        + "not a prediction (MSQ publishes nothing here). Model columns are the guesses G-lag, G-ratio (the mean of G-ratio-spring and G-ratio-neap) and, beside "
         + "the fitted LAT below AHD, G-datum.</td></tr>";
     }
     const s = windowStats(g, a, b);
