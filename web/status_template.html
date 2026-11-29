@@ -84,13 +84,13 @@
     <span><span class="strip"><span class="c-part"></span></span> 50–90%</span>
     <span><span class="strip"><span class="c-low"></span></span> under 50%</span>
     <span><span class="strip"><span class="c-count"></span></span> counted (no expected rate)</span>
-    <span><span class="strip"><span class="c-none"></span></span> nothing / not judged yet</span>
+    <span><span class="strip"><span class="c-none"></span></span> nothing / not judged or collected yet</span>
   </div>
   <div id="sources"></div>
 </main>
 <footer>
   <p><b>Status</b> is the age of the last successful collection run for the source: <i>warn</i> and <i>alert</i> after the times in <a href="https://github.com/RowanP4069/Brisbane-River-tides/blob/main/data/sources.toml">data/sources.toml</a>. <b>Buffer</b> is how much longer the source keeps readings we haven't saved: the source's retention minus that age. A source that keeps only its latest reading has no buffer: what isn't caught is lost.</p>
-  <p><b>Coverage</b> compares each unit's readings per day with what it normally sends: a fixed rate, its own 14-day median count, or 24 h over its median gap between readings (so gaps from missed collection runs show as lost coverage). Gauges that report only when the level changes are counted, not judged. A unit is <i>silent</i> when its newest reading lags its source's newest by more than the source allows; <i>not reporting</i> means no readings at all in 14 days (manual or offline gauges).</p>
+  <p><b>Coverage</b> compares each unit's readings per day with what it normally sends: a fixed rate, its own 14-day median count, or 24 h over its median gap between readings (so gaps from missed collection runs show as lost coverage). A day is judged only up to the source's newest saved reading, so a source collected once a day isn't marked down before its next run. Gauges that report only when the level changes are counted, not judged. A unit is <i>silent</i> when its newest reading lags its source's newest by more than the source allows; <i>not reporting</i> means no readings at all in 14 days (manual or offline gauges).</p>
   <p>Open a source for its detail: where its data is stored, how many units are reporting, each unit's coverage, the collector runs per day and the source's rules.</p>
   <p>Collectors write the status files in <code>status/</code> on the <a href="https://github.com/RowanP4069/Brisbane-River-tides/tree/gauge-data/status">gauge-data</a> and <a href="https://github.com/RowanP4069/Brisbane-River-tides/tree/reports/status">reports</a> branches, from a fixed list of fields (no free text). Times are AEST (UTC+10). <span id="built"></span></p>
 </footer>
@@ -165,13 +165,14 @@ function strip(days) {
     let cls = d.coverage == null ? (d.n ? "c-count" : "c-none")
       : d.coverage >= 0.9 ? "c-full" : d.coverage >= 0.5 ? "c-part" : "c-low";
     const b = el("span", cls + (i === days.length - 1 ? " c-today" : ""));
-    b.title = `${day(d.date)}${i === days.length - 1 ? " (so far)" : ""}: ${d.n} reading${d.n === 1 ? "" : "s"}`
+    b.title = `${day(d.date)}${i === days.length - 1 ? " (so far)" : ""}: `
+      + (d.pending ? "not collected yet" : `${d.n} reading${d.n === 1 ? "" : "s"}`)
       + (d.coverage != null ? `, ${Math.round(d.coverage * 100)}% of expected` : "");
     s.append(b);
   });
   s.setAttribute("role", "img");
   s.setAttribute("aria-label", "Coverage, last 7 days: " + days.map(d => d.coverage != null
-    ? `${Math.round(d.coverage * 100)}%` : `${d.n}`).join(", "));
+    ? `${Math.round(d.coverage * 100)}%` : d.pending ? "not collected yet" : `${d.n}`).join(", "));
   return s;
 }
 
@@ -181,7 +182,8 @@ function sourceStrip(src) {   // the source's daily coverage: mean over judged u
     const days = judged.map(u => u.strip[i]);
     const cov = days.filter(d => d.coverage != null).map(d => d.coverage);
     return {date: days[0] ? days[0].date : "", n: days.reduce((a, d) => a + d.n, 0),
-            coverage: cov.length ? cov.reduce((a, c) => a + Math.min(c, 1), 0) / cov.length : null};
+            coverage: cov.length ? cov.reduce((a, c) => a + Math.min(c, 1), 0) / cov.length : null,
+            pending: days.length > 0 && days.every(d => d.pending)};
   });
 }
 

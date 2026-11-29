@@ -127,13 +127,20 @@ def readings(sid, refs, months):
 
 # ---- expected rate and coverage -----------------------------------------------------
 
-def expected_per_day(rule, times, window_start, today_start, unit, event_units):
-    """Expected readings per day for a unit, or None (count only / not enough data)."""
+def expected_per_day(rule, times, window_start, today_start, unit, event_units, upto=None):
+    """Expected readings per day for a unit, or None (count only / not enough data).
+
+    Only whole days that have been collected count: when the source's newest reading
+    (upto) is before today, the day it falls on is only partly collected and is left out.
+    """
     if unit in event_units or rule == "count_only":
         return None
     if isinstance(rule, int):
         return float(rule)
-    past = [t for t in times if window_start <= t < today_start]
+    end = today_start
+    if upto is not None and upto < today_start:
+        end = datetime(upto.year, upto.month, upto.day)
+    past = [t for t in times if window_start <= t < end]
     if rule == "median_count":
         days = {}
         for t in past:
@@ -142,7 +149,7 @@ def expected_per_day(rule, times, window_start, today_start, unit, event_units):
         if first is None:
             return None
         counts = [days.get(first + timedelta(d), 0)
-                  for d in range((today_start.date() - first).days)]
+                  for d in range((end.date() - first).days)]
         return float(statistics.median(counts)) if counts else None
     if rule == "median_interval":
         gaps = [(b - a).total_seconds() / 60 for a, b in zip(past, past[1:]) if b > a]
@@ -157,19 +164,28 @@ def unit_entry(unit, name, times, src, defaults, now, source_newest):
     event_units = set(src.get("event_units", []))
     recent = [t for t in times if t >= window_start]
     data_days = len({t.date() for t in recent if t < today})
-    exp = expected_per_day(src["expected"], times, window_start, today, unit, event_units)
+    # Collected up to the source's newest reading, not up to now: a daily collector has
+    # only reached its last run. Each day is judged only up to then, and a day that starts
+    # after it is "not collected yet" (pending), not lost. Only for judged units: where
+    # readings are counted, not judged (reports, event gauges), the newest reading is the
+    # last event, not the collection's cut-off, and a quiet day is a real zero.
+    upto = min(now, source_newest) if source_newest else now
+    exp = expected_per_day(src["expected"], times, window_start, today, unit, event_units, upto)
     learning = data_days < defaults["learning_days"] and src["expected"] != "count_only" \
         and unit not in event_units
     strip = []
     for d in range(STRIP_DAYS - 1, -1, -1):
         day = today - timedelta(days=d)
         n = sum(1 for t in recent if day <= t < day + timedelta(days=1))
-        # Today so far: up to the source's newest reading (a daily collector has only
-        # reached its last run), not up to now.
-        upto = min(now, source_newest) if source_newest else now
-        frac = 1.0 if d else max((upto - today).total_seconds() / 86400, 1 / 96)
-        cov = round(min(n / (exp * frac), 1.5), 3) if exp and not learning else None
-        strip.append({"date": day.strftime("%Y-%m-%d"), "n": n, "coverage": cov})
+        end = min(day + timedelta(days=1), upto)
+        judged = bool(exp) and not learning
+        pending = judged and end <= day
+        frac = max((end - day).total_seconds() / 86400, 1 / 96)
+        cov = round(min(n / (exp * frac), 1.5), 3) if judged and not pending else None
+        cell = {"date": day.strftime("%Y-%m-%d"), "n": n, "coverage": cov}
+        if pending:
+            cell["pending"] = True
+        strip.append(cell)
     newest = max(times) if times else None
     silent_after = src.get("unit_silent_after")
     if not recent:

@@ -41,6 +41,14 @@ class Expected(unittest.TestCase):
         ts = every(10, 14)            # 144 a day
         self.assertEqual(bs.expected_per_day("median_count", ts, START, TODAY, "x", set()), 144.0)
 
+    def test_median_count_leaves_out_a_partly_collected_day(self):
+        # one full day (144) and yesterday collected only to 08:00 (48): the partial day
+        # would pull the median to 96
+        cut = TODAY - timedelta(days=1) + timedelta(hours=8)
+        ts = [t for t in every(10, 14) if TODAY - timedelta(days=2) <= t <= cut]
+        self.assertEqual(bs.expected_per_day("median_count", ts, START, TODAY, "x", set(), cut), 144.0)
+        self.assertEqual(bs.expected_per_day("median_count", ts, START, TODAY, "x", set()), 96.5)
+
     def test_count_only_and_event_units(self):
         ts = every(15, 14)
         self.assertIsNone(bs.expected_per_day("count_only", ts, START, TODAY, "x", set()))
@@ -91,6 +99,40 @@ class Units(unittest.TestCase):
         e = bs.unit_entry("x", "n", ts, {"expected": 144, "unit_silent_after": "12h"}, DEFAULTS,
                           NOW, TODAY + timedelta(hours=6))
         self.assertAlmostEqual(e["strip"][-1]["coverage"], 1.0, delta=0.05)
+
+    def test_daily_collector_the_morning_after_its_run(self):
+        # collected once a day, last run reached yesterday 08:25: yesterday is judged to
+        # 08:25 (not marked down), today is not collected yet (no percentage)
+        cut = TODAY - timedelta(days=1) + timedelta(hours=8, minutes=25)
+        ts = [t for t in every(10, 14) if t <= cut]
+        e = bs.unit_entry("x", "n", ts, {"expected": "median_count", "unit_silent_after": "12h"},
+                          DEFAULTS, NOW, cut)
+        self.assertAlmostEqual(e["expected_per_day"], 144.0, delta=1)
+        self.assertAlmostEqual(e["strip"][-2]["coverage"], 1.0, delta=0.05)
+        self.assertIsNone(e["strip"][-1]["coverage"])
+        self.assertTrue(e["strip"][-1]["pending"])
+        self.assertEqual(e["strip"][-1]["n"], 0)
+        self.assertTrue(all("pending" not in d for d in e["strip"][:-1]))
+
+    def test_real_loss_before_the_cut_still_shows(self):
+        # half of yesterday morning missing, before the last run's cut-off: still low
+        cut = TODAY - timedelta(days=1) + timedelta(hours=8)
+        gap = lambda t: TODAY - timedelta(days=1) <= t < TODAY - timedelta(days=1) + timedelta(hours=4)
+        ts = [t for t in every(10, 14, skip=gap) if t <= cut]
+        e = bs.unit_entry("x", "n", ts, {"expected": 144}, DEFAULTS, NOW, cut)
+        self.assertAlmostEqual(e["strip"][-2]["coverage"], 0.5, delta=0.03)
+
+    def test_counted_units_are_never_pending(self):
+        # reports: last one 10 days ago; quiet days are real zeros, not "not collected yet"
+        last = NOW - timedelta(days=10)
+        e = bs.unit_entry("reports", "n", [last], {"expected": "count_only"}, DEFAULTS, NOW, last)
+        self.assertTrue(all("pending" not in d and d["coverage"] is None for d in e["strip"]))
+        e = self.entry(every(40, 14), unit="540063", newest=NOW - timedelta(days=2))
+        self.assertTrue(all("pending" not in d for d in e["strip"]))
+
+    def test_collected_to_now_has_nothing_pending(self):
+        e = self.entry(every(15, 14))
+        self.assertTrue(all("pending" not in d for d in e["strip"]))
 
 
 class StatusCheck(unittest.TestCase):
