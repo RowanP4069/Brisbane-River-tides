@@ -53,7 +53,7 @@ All the pages share a link bar at the top. The site is rebuilt every night and a
 
 ### How it works
 
-Only the Brisbane Bar has a published 10-minute prediction. Upriver places are published as corrections relative to the Bar: a time lag and a height ratio (Maritime Safety Queensland's *Semidiurnal Tidal Planes*). For each point along the river, the script takes the Bar prediction, delays it by that point's lag, scales it by its ratio, and adds the local mean sea level:
+Only the Brisbane Bar has a published 10-minute prediction. Upriver places are published as corrections relative to the Bar: a time lag and a height ratio (Maritime Safety Queensland's *Semidiurnal Tidal Planes*). For each point along the river, the script takes the Bar prediction, delays it by that point's lag, scales it by its ratio, and adds the local Mean Sea Level (MSL):
 
     height(x, t) = MSL(x) + ratio(x) × (Bar(t − lag(x)) − MSL_Bar)
 
@@ -65,7 +65,7 @@ Python is the source of truth: `river_tides.py` works out everything about place
 
 The main ones are below. `data/README.md` covers them in full, along with the data sources and how each file was made.
 
-- Heights at each place are above that place's own lowest astronomical tide (LAT), so they can't be compared as one water surface.
+- Heights at each place are above that place's own Lowest Astronomical Tide (LAT), so they can't be compared as one water surface.
 - One lag and one ratio per place. The real tide upriver has a shorter, steeper flood and a longer ebb, which this method can't reproduce.
 - From Seventeen Mile Rocks upstream there are no published ratios, so the model uses an estimate. On big spring tides, heights there can dip below LAT.
 - Between Indooroopilly and Seventeen Mile Rocks the published low-water lag decreases going upstream, so the tide appears to arrive earlier further up. This is in the published tables (the same in 2025 and 2026), and the page marks it.
@@ -75,7 +75,7 @@ The main ones are below. `data/README.md` covers them in full, along with the da
 The **Gauges** page shows what the river actually did: the last 24, 48 or 72 hours of readings from Maritime Safety Queensland's Brisbane Bar gauge (km 0), Brisbane City Council's eight Brisbane River gauges, from Breakfast Creek to Moggill, and the Bureau of Meteorology's Goodna (540670, km 62.3) and Colleges Crossing (540063, km 83.8, above Kholo Creek) gauges.
 
 - The page fetches the council's readings **live** from its open data service when it opens (⟳ Refresh fetches again). Nothing is forecast.
-- Heights are **metres AHD**, one datum for every gauge (Goodna's through an estimate, below), so unlike the predictions they form a real water surface. The predictions use each place's LAT, about 1.2 m lower at Port Office.
+- Heights are **metres AHD** (Australian Height Datum), one datum for every gauge (Goodna's through an estimate, below), so unlike the predictions they form a real water surface. The predictions use each place's LAT, about 1.2 m lower at Port Office.
 - Readings arrive at irregular times. Gaps of up to an hour are bridged with a straight line; longer gaps, and gauges whose latest readings haven't arrived yet, show as *no reading*.
 - Rising, falling or near slack comes from a straight line fitted to the readings within 45 minutes either side (slack below 3 cm/h), because readings wobble by a centimetre or more near high and low water. A level with too few readings around it to tell its direction shows as *direction unknown*.
 - **Brisbane Bar** comes from the project's own copy of MSQ's readings on the `gauge-data` branch (`msq_bar/`), because MSQ's live feed can't be read by other websites' pages. Every 5th minute's reading is shown. It reads metres above LAT, and LAT is **1.238 m below AHD** there, from survey marks, not estimated: PSM 88814 is 4.622 m above LAT (MSQ's tidal planes) and 3.384 m AHD (Queensland's survey control register). The same check at Port Office gives 1.229 m, against 1.22 m measured. `docs/data-sources.md` has the table for all six of MSQ's river marks.
