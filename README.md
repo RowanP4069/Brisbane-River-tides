@@ -24,6 +24,10 @@ This branch holds **data only**: reports of which way the Brisbane River was flo
 
 Exact positions and notes are not published.
 
+## Collection status
+
+`status/github_actions-collect-reports.json` holds the latest daily collection run (result `ok`, `no_new` or `failed`, rows fetched, new reports, newest submission time; failures only as an error class), and `status/daily/github_actions-collect-reports-YYYY-MM.csv` counts runs per day. Written by `status.py` on the main branch (roadmap item 17).
+
 ## Licence
 
 Reports are shared by their reporters under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit "Brisbane River flow reports, github.com/RowanP4069/Brisbane-River-tides".
