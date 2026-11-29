@@ -783,15 +783,17 @@ function drawProfile() {
     ctx.fillRect(X(KM_MAX), PAD.t, X(SB.from_km) - X(KM_MAX), Ht - PAD.t - PAD.b);
     ctx.fillStyle = "#6b4a00"; ctx.textAlign = "center";
     ctx.fillText("guesses", X((SB.from_km + KM_MAX) / 2), PAD.t + 10);
-    // Items 29 and 32: the reaches below Kholo with guessed ratios and guessed lags
-    // (they overlap, but their middles are far enough apart for both labels on one line).
-    [[SB.ratio_reach, "guessed ratios", 10], [SB.lag_reach, "guessed lags", 10]].forEach(([r, text, dy]) => {
+    // Items 29 and 32: the reaches below Kholo with guessed ratios (yellow, as the
+    // guesses above Kholo) and guessed lags (green). Each has its own tint so its full
+    // extent shows where they overlap; each label sits in the middle of its own reach.
+    [[SB.ratio_reach, "guessed ratios", "rgba(240,200,110,.18)", "#6b4a00"],
+     [SB.lag_reach, "guessed lags", "rgba(110,180,120,.16)", "#2e5e36"]].forEach(([r, text, fill, ink]) => {
       if (!r) return;
       const [lo, hi] = r, xa = X(lo), xb = X(hi);
-      ctx.fillStyle = "rgba(240,200,110,.18)";
+      ctx.fillStyle = fill;
       ctx.fillRect(Math.min(xa, xb), PAD.t, Math.abs(xb - xa), Ht - PAD.t - PAD.b);
-      ctx.fillStyle = "#6b4a00"; ctx.textAlign = "center";
-      ctx.fillText(text, X((lo + hi) / 2), PAD.t + dy);
+      ctx.fillStyle = ink; ctx.textAlign = "center";
+      ctx.fillText(text, X((lo + hi) / 2), PAD.t + 10);
     });
   }
 
