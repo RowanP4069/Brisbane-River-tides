@@ -39,6 +39,7 @@ Sources: see data/README.md.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -480,14 +481,39 @@ def _expand_days(s):
     return out
 
 
+# Item 35: how a guess was set (guesses.csv status). Only fitted and extrapolated ones
+# have n, pm (half-width of the 95% interval) and sd (tide-to-tide spread).
+GUESS_STATUSES = {
+    "fitted": "fitted to our gauge data",
+    "extrapolated": "fitted to our gauge data, read a little beyond it",
+    "held": "held at MSQ's Kholo Creek figure",
+    "survey mark": "from a survey mark",
+    "judgement": "judgement from field visits",
+}
+
+
 def load_guesses(path):
     """data/guesses.csv, one row per guess, indexed by id. not_a_test_on becomes a list
     of dates (a guess tuned on a day's data can't count as a test on that day)."""
-    g = pd.read_csv(path, dtype={"not_a_test_on": str, "feature_id": str})
+    g = pd.read_csv(path, dtype={"not_a_test_on": str, "feature_id": str, "place": str, "status": str})
     # As written, for the page's list ("A..B" is a run of days, A to B inclusive).
     g["not_a_test_text"] = g.not_a_test_on.fillna("").str.replace("..", " to ", regex=False).str.replace(";", ", ")
     g["not_a_test_on"] = g.not_a_test_on.fillna("").map(_expand_days)
     g["feature_id"] = g.feature_id.fillna("")
+    # Item 35: where the guess is anchored, how it was set, and its uncertainty.
+    for col in ["place", "status"]:
+        if col not in g:
+            raise SystemExit(f"{path}: no column {col}")
+        g[col] = g[col].fillna("")
+    bad = sorted(set(g.status) - set(GUESS_STATUSES))
+    if bad:
+        raise SystemExit(f"{path}: unknown status {bad}; use one of {sorted(GUESS_STATUSES)}")
+    for col in ["n", "pm", "sd"]:
+        if col not in g:
+            raise SystemExit(f"{path}: no column {col}")
+    fit = g.status.isin(["fitted", "extrapolated"])
+    if g.loc[fit, ["n", "pm", "sd"]].isna().any().any() or g.loc[~fit, ["n", "pm", "sd"]].notna().any().any():
+        raise SystemExit(f"{path}: n, pm and sd are filled in for fitted and extrapolated guesses only")
     for need in ["G-lag", "G-ratio-spring", "G-ratio-neap", "G-datum"]:
         if need not in set(g.id):
             raise SystemExit(f"{path}: no row for {need}")
@@ -652,6 +678,10 @@ def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None, lag_
         km = g.km if pd.notna(g.km) else None
         rows.append({"id": g.id, "dated": g.dated, "value": float(g.value),
                      "unit": g.unit if pd.notna(g.unit) else "",
+                     "place": g.place, "status": g.status,
+                     "n": int(g.n) if pd.notna(g.n) else None,
+                     "pm": float(g.pm) if pd.notna(g.pm) else None,
+                     "sd": float(g.sd) if pd.notna(g.sd) else None,
                      "feature": fe.loc[g.feature_id, "name"] if g.feature_id else "",
                      "km": km, "not_a_test_on": g.not_a_test_on, "not_a_test_text": g.not_a_test_text,
                      "basis": g.basis})
@@ -693,6 +723,139 @@ def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None, lag_
             "guesses": rows, "floors": sorted(floors, key=lambda f: f["km"]),
             "places": sorted(places, key=lambda p: p["chainage_km"]),
             "observations": sorted(observations, key=lambda o: (o["from"], o["km"]))}
+
+
+# --- Item 35: the Guesswork page's table of differences from the published figures ----
+
+def _msq_where(st, km):
+    """How MSQ's figure at km is found, in words: 'at X' or 'between X and Y'."""
+    short = st.name.str.replace(r"\s*\(.*\)", "", regex=True).to_numpy()
+    k = st.chainage_km.to_numpy(float)
+    hit = np.flatnonzero(np.abs(k - km) < 1e-6)
+    if hit.size:
+        return f"at {short[hit[0]]}"
+    i = int(np.searchsorted(k, km))
+    return f"between {short[i - 1]} and {short[i]}"
+
+
+def _bracket(km, anchors):
+    """ids of the anchors (km, id) at km, or else on either side of it (one or two)."""
+    at = [i for k, i in anchors if abs(k - km) < 1e-6]
+    if at:
+        return at
+    lo = [i for k, i in anchors if k < km]
+    hi = [i for k, i in anchors if k > km]
+    return lo[-1:] + hi[:1]
+
+
+def delta_table(guesses, st, from_km):
+    """Rows for the Guesswork page's table of differences from the published figures
+    (roadmap item 35), mouth to upstream.
+
+    Places: the MSQ stations from the lower end of the guessed reaches (Cairncross Dock)
+    to Kholo Creek; the places where a guess is anchored (km of a G-neap-, G-spring- or
+    G-lag- row, named by its place column); and the features labelled above Kholo
+    (SANDBOX_LABELS, which the caller passes as features). Both models are worked out
+    at each place with the profile's own functions (add_corrections for MSQ's; then
+    apply_guess_lag_ratio, apply_guess_ratios and apply_guess_lags for the guesses), so
+    the table can't disagree with the page.
+
+    A place gets a 'lag' row if its lag is guessed and a 'height' row if its spring or
+    neap ratio is guessed (shown as tide range in cm at the Bar's spring and neap
+    ranges), or one 'none' row if neither (MSQ's figures stand there). Each value cell:
+    g (guess) and p (MSQ; None above Kholo), and how: 'anchor' (with the guess's id,
+    status, n, pm and sd, pm and sd in the cell's unit), 'interpolated' (between
+    anchors), 'extended' (beyond the last anchor at the last stretch's rate), 'held'
+    (held at Kholo's figures) or 'same' (MSQ's figure stands).
+    """
+    lag_t, ratio_t = guess_lag_table(guesses, st), guess_ratio_table(guesses, st)
+    kholo = float(st.chainage_km.max())
+    lows = [t[0] for t in (lag_t, ratio_t) if t is not None]
+    places = []                                        # [km, name], first name wins
+
+    def add(km, name):
+        if not any(abs(km - k) < 0.02 for k, _ in places):
+            places.append([km, name])
+    G = guesses[guesses.km.notna()]
+    lag_a = sorted((float(r.km), r.id) for r in G.itertuples() if r.id.startswith("G-lag-"))
+    rat_a = {}
+    for r in G.itertuples():
+        for kind in ("neap", "spring"):
+            if r.id.startswith(f"G-{kind}-"):
+                rat_a.setdefault(float(r.km), {})[kind] = r.id
+    for r in G.itertuples():
+        if r.id.startswith(("G-lag-", "G-neap-", "G-spring-")):
+            add(float(r.km), r.place or r.id)
+    for r in st.itertuples():
+        if r.chainage_km >= min(lows, default=kholo) - 1e-9:
+            add(float(r.chainage_km), re.sub(r"\s*\(.*\)", "", r.name))
+    for f in sandbox_features(from_km):
+        add(*f)
+    places.sort()
+    km = np.array([p[0] for p in places])
+    pub = add_corrections(pd.DataFrame({"chainage_km": km}), st)
+    gs = add_corrections(pd.DataFrame({"chainage_km": km}), st)
+    gs = apply_guess_lag_ratio(gs, guesses, from_km)
+    gs, _ = apply_guess_ratios(gs, guesses, st)
+    gs, _ = apply_guess_lags(gs, guesses, st)
+    ahd = lat_in_ahd(gs, st, guesses, from_km)
+    marks = st.dropna(subset=["lat_below_ahd_m"]).chainage_km.to_numpy(float)
+    up_lag = [(from_km, "G-lag")] + [a for a in lag_a if a[0] > from_km + 1e-9]
+
+    def cell(g, p, how, gid=None, scale=1.0, nd=1):
+        c = {"g": round(g * scale, nd), "p": None if p is None else round(p * scale, nd), "how": how}
+        if gid:
+            r = guesses.loc[gid]
+            c.update(id=gid, status=r.status, n=None if pd.isna(r.n) else int(r.n),
+                     pm=None if pd.isna(r.pm) else round(float(r.pm) * scale, nd),
+                     sd=None if pd.isna(r.sd) else round(float(r.sd) * scale, nd))
+        return c
+    rows = []
+    for i, (k, name) in enumerate(places):
+        above = k > from_km + 1e-9
+        base = {"km": round(k, 2), "place": name,
+                "msq": None if above else _msq_where(st, k),
+                "ahd": {"v": round(float(ahd[i]), 3),
+                        "src": "G-datum" if above else
+                        ("survey mark" if np.any(np.abs(marks - k) < 1e-6) else "interpolated")}}
+        lg, lp = float(gs.lag_min[i]), float(pub.lag_min[i])
+        out = []
+        if above or abs(lg - lp) > 1e-6:
+            ids = _bracket(k, up_lag if above else lag_a)
+            at = len(ids) == 1 and any(abs(a - k) < 1e-6 for a, _ in (up_lag if above else lag_a))
+            how = "anchor" if at else ("extended" if above and k > up_lag[-1][0] else "interpolated")
+            if above and len(ids) == 1 and not at:
+                ids = [up_lag[-2][1], ids[0]]           # the last stretch, carried on
+            out.append(dict(base, type="lag", used=ids,
+                            lag=cell(lg, None if above else lp, how, ids[0] if at else None)))
+        rg = {c: float(gs[f"ratio_{c}"][i]) for c in ("spring", "neap")}
+        rp = {c: float(pub[f"ratio_{c}"][i]) for c in ("spring", "neap")}
+        if above or max(abs(rg[c] - rp[c]) for c in rg) > 1e-9:
+            if above:
+                how, ids, aid = "held", ["G-ratio-spring", "G-ratio-neap"], {}
+            else:
+                anchors = sorted((a, v) for a, v in rat_a.items())
+                at = [v for a, v in anchors if abs(a - k) < 1e-6]
+                how = "anchor" if at else "interpolated"
+                if at:
+                    aid = at[0]
+                    ids = [aid["spring"], aid["neap"]]
+                else:
+                    aid = {}
+                    ids = [x for pair in _bracket(k, [(a, v["spring"]) for a, v in anchors])
+                           for x in (pair, pair.replace("G-spring-", "G-neap-"))]
+            ranges = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
+            out.append(dict(base, type="height", used=ids, **{
+                c: cell(rg[c], None if above else rp[c], how, aid.get(c), ranges[c] * 100) for c in rg}))
+        rows += out or [dict(base, type="none", used=[])]
+    return rows
+
+
+def sandbox_features(from_km):
+    """(km, short name) of the features labelled on the Guesswork page above from_km."""
+    f = rivers.only(pd.read_csv(DATA / "features.csv")).set_index("feature_id")
+    return [(float(f.loc[fid, "km"]), name) for fid, name in SANDBOX_LABELS.items()
+            if fid in f.index and float(f.loc[fid, "km"]) > from_km]
 
 
 HEAD_CHART_KM = 75.0          # the tidal-head chart shows reports from here upstream
@@ -885,6 +1048,9 @@ def main():
         obs = rivers.only(pd.read_csv(DATA / "observations.csv", dtype=str).fillna(""))
         payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach, lag_reach)
         payload["sandbox"]["head"] = head_chart(full, bar_msl, st, features, obs, end_km)
+        payload["sandbox"]["deltas"] = delta_table(guesses, st, kholo_km)
+        payload["sandbox"]["statuses"] = GUESS_STATUSES
+        payload["sandbox"]["bar_ranges"] = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
     write_html(payload, args.template, args.out)
     print("Wrote", args.out)
     if args.json:
