@@ -265,6 +265,26 @@ class Withdrawn(unittest.TestCase):
         self.assertIn('class="finding k-hypothesis withdrawn"', page)
         self.assertNotIn('class="pic wide"', page)                 # no picture of today's figures
 
+    def test_superseded_marked(self):
+        text = FINDING.replace('written = "2026-11-30"', 'written = "2026-11-30"\nsuperseded = "2026-12-01"\n'
+                               'superseded_note = "The page changed."')
+        with tempfile.TemporaryDirectory() as d:
+            fixture(d)
+            fp = Path(d) / "f.toml"
+            fp.write_text(text, encoding="utf-8")
+            page = bi.build(fp, d, ROOT / "web" / "interpretation_template.html")
+        self.assertIn("Superseded 1 Dec 2026.</b> The page changed.", page)
+        self.assertIn("(superseded)", page)
+
+    def test_not_both_withdrawn_and_superseded(self):
+        text = FINDING.replace('written = "2026-11-30"', 'written = "2026-11-30"\nsuperseded = "2026-12-01"\n'
+                               'superseded_note = "x"\nwithdrawn = "2026-12-01"\nwithdrawn_note = "y"')
+        with tempfile.TemporaryDirectory() as d:
+            fp = Path(d) / "f.toml"
+            fp.write_text(text, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bi.load_findings(fp)
+
     def test_withdrawn_needs_a_note(self):
         text = FINDING.replace('written = "2026-11-30"', 'written = "2026-11-30"\nwithdrawn = "2026-12-01"')
         with tempfile.TemporaryDirectory() as d:

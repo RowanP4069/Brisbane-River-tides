@@ -137,6 +137,18 @@ class Data:
 # ---- findings -------------------------------------------------------------------------
 
 REQUIRED = ("id", "kind", "written", "headline", "body", "figures", "picture")
+# Retired findings stay on the page as written, no longer judged and with no picture,
+# under a dated note: withdrawn (its test was flawed) or superseded (what it described
+# changed, e.g. the Predictions page).
+RETIRED = {"withdrawn": "Withdrawn", "superseded": "Superseded"}
+
+
+def retired(f):
+    """(state, 'Withdrawn 30 Nov 2026', note) for a retired finding, else None."""
+    for k, word in RETIRED.items():
+        if f.get(k):
+            return k, f"{word} {datetime.strptime(f[k], '%Y-%m-%d'):%-d %b %Y}", f[f"{k}_note"]
+    return None
 
 
 def load_findings(path):
@@ -172,10 +184,13 @@ def load_findings(path):
                 raise ValueError(f"finding {f['id']}: free_gap goes with pair free, and only it")
         if f["picture"].get("type") not in PICTURES:
             raise ValueError(f"finding {f['id']}: picture type must be one of {sorted(PICTURES)}")
-        if "withdrawn" in f:
-            datetime.strptime(f["withdrawn"], "%Y-%m-%d")
-            if not f.get("withdrawn_note"):
-                raise ValueError(f"finding {f['id']}: a withdrawn finding needs withdrawn_note")
+        done = [k for k in RETIRED if k in f]
+        if len(done) > 1:
+            raise ValueError(f"finding {f['id']}: withdrawn or superseded, not both")
+        for k in done:
+            datetime.strptime(f[k], "%Y-%m-%d")
+            if not f.get(f"{k}_note"):
+                raise ValueError(f"finding {f['id']}: a {k} finding needs {k}_note")
     return doc.get("page", {}), out
 
 
@@ -404,7 +419,8 @@ PICTURES = {"timing": svg_timing, "range": svg_range, "gap": svg_gap}
 # ---- page -----------------------------------------------------------------------------
 
 BADGE = {"holds": ("Figures still hold", "b-ok"), "waiting": ("Waiting for data", "b-grey"),
-         "review": ("Figures have changed – review", "b-warn"), "withdrawn": ("Withdrawn", "b-grey")}
+         "review": ("Figures have changed – review", "b-warn"), "withdrawn": ("Withdrawn", "b-grey"),
+         "superseded": ("Superseded", "b-grey")}
 
 
 def render_finding(f, data):
@@ -423,27 +439,27 @@ def render_finding(f, data):
                     f"<td class=n><span{cls}>{fmt(v, unit)}</span></td><td class=n>{nt}</td>"
                     f"<td class=r>{E(rule_text(g))}</td></tr>")
     state = finding_state(states) if states else "holds"
-    if f.get("withdrawn"):          # kept as written, no longer judged
-        state = "withdrawn"
+    ret = retired(f)
+    if ret:                         # kept as written, no longer judged
+        state = ret[0]
     label, bcls = BADGE[state]
-    if state == "withdrawn":
-        label += f' {datetime.strptime(f["withdrawn"], "%Y-%m-%d"):%-d %b %Y}'
+    if ret:
+        label = ret[1]
     if state == "waiting":
         w = [(g, data.figure(g)[1]) for g in f["figures"] if "holds" in g and judge(g, *data.figure(g)) == "waiting"]
         label += f" ({min(n for _, n in w)} of {max(g.get('min_n', 1) for g, _ in w)} tides)"
     pic = f["picture"]
     draw = PICTURES[pic["type"]]
-    # A withdrawn finding's words are frozen; a picture of today's figures beside them
+    # A retired finding's words are frozen; a picture of today's figures beside them
     # would contradict them, so it is not drawn (the figures table stays in the detail).
-    svg = "" if state == "withdrawn" else draw(pic, data) + draw(pic, data, narrow=True)
+    svg = "" if ret else draw(pic, data) + draw(pic, data, narrow=True)
     body = "".join(f"<p>{E(p)}</p>" for p in (f["body"] if isinstance(f["body"], list) else [f["body"]]))
-    o = [f'<article class="finding k-{f["kind"]}{" withdrawn" if state == "withdrawn" else ""}" id="{E(f["id"])}">',
+    o = [f'<article class="finding k-{f["kind"]}{" withdrawn" if ret else ""}" id="{E(f["id"])}">',
          f'<div class="meta"><span class="kind">{f["id"]} · {KINDS[f["kind"]]}</span>'
          f'<span class="badge {bcls}">{E(label)}</span>'
          f'<span class="date">written {datetime.strptime(f["written"], "%Y-%m-%d"):%-d %b %Y}</span></div>',
          f'<h2>{E(f["headline"])}</h2>',
-         (f'<p class="wd"><b>Withdrawn {datetime.strptime(f["withdrawn"], "%Y-%m-%d"):%-d %b %Y}.</b> '
-          f'{E(f["withdrawn_note"])}</p>' if f.get("withdrawn") else ""),
+         (f'<p class="wd"><b>{ret[1]}.</b> {E(ret[2])}</p>' if ret else ""),
          body, (f'<figure>{svg}'
          + (f'<figcaption>{E(pic["caption"])}</figcaption>' if pic.get("caption") else "") + "</figure>" if svg else "")]
     if f.get("statement"):
@@ -470,7 +486,7 @@ def build(findings_path, csv_dir, template, stamp=False):
         h, state = render_finding(f, data)
         parts.append(h)
         toc.append(f'<li><a href="#{E(f["id"])}">{f["id"]}</a> <span class="tk k-{f["kind"]}">{KINDS[f["kind"]]}</span> '
-                   f'{E(f["headline"])}{" <b class=rv>(review)</b>" if state == "review" else " <b class=wdn>(withdrawn)</b>" if state == "withdrawn" else ""}</li>')
+                   f'{E(f["headline"])}{" <b class=rv>(review)</b>" if state == "review" else f" <b class=wdn>({state})</b>" if state in RETIRED else ""}</li>')
     html_text = Path(template).read_text(encoding="utf-8")
     period = ""
     bar = data.summary["mp"].get(BAR)
