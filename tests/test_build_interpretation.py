@@ -300,7 +300,7 @@ class LinkBars(unittest.TestCase):
             nav = re.search(r'<nav class="pages">(.*?)</nav>', t.read_text(encoding="utf-8")).group(1)
             names = re.findall(r">([^<]+)</a>", nav)
             self.assertEqual(names, ["Predictions", "Measurements", "Guesses", "Comparisons", "Interpretation",
-                                     "Report the flow", "Report the flow (results)", "Data status"], t.name)
+                                     "Report the flow", "Report the flow (results)", "Data status", "GitHub"], t.name)
 
 
 if __name__ == "__main__":
