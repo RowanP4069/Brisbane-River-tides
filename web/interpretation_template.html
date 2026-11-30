@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Brisbane River Tides: interpretation</title>
+<style>
+  :root { --fg:#1d2329; --muted:#5d6873; --line:#d5dbe0; --bg:#f6f7f8; --panel:#ffffff; --accent:#1f6fb2;
+    --ok:#2e7d32; --ok-bg:#e6f2e7; --warn:#8a4b00; --warn-bg:#fdf0dc; --grey:#6b7580; --grey-bg:#eceff1;
+    --conc:#1f6fb2; --hyp:#7a4fb5; --open:#6b7580; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:8px 16px; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; }
+  header h1 { font-size:16px; margin:0; }
+  header .sub { color:var(--muted); font-size:12px; }
+  /* Links between the pages; the same block is in the other templates. */
+  nav.pages { width:100%; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; }
+  nav.pages a { color:var(--accent); text-decoration:none; }
+  nav.pages a[aria-current] { color:var(--fg); font-weight:600; }
+  main { padding:0 16px 16px; max-width:820px; }
+  a { color:var(--accent); }
+  .box, .finding { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px 16px; margin:12px 0; }
+  .box h2 { font-size:15px; margin:0 0 6px; }
+  .box p { margin:4px 0; }
+  ol.toc { margin:4px 0; padding-left:0; list-style:none; }
+  ol.toc li { margin:4px 0; }
+  .tk { font-size:11px; font-weight:600; padding:1px 6px; border-radius:8px; border:1px solid currentColor; white-space:nowrap; }
+  .k-conclusion .kind, .tk.k-conclusion { color:var(--conc); }
+  .k-hypothesis .kind, .tk.k-hypothesis { color:var(--hyp); }
+  .k-open .kind, .tk.k-open { color:var(--open); }
+  .finding { border-left:4px solid var(--open); }
+  .finding.k-conclusion { border-left-color:var(--conc); }
+  .finding.k-hypothesis { border-left-color:var(--hyp); }
+  .finding h2 { font-size:17px; margin:4px 0 8px; line-height:1.3; }
+  .finding p { margin:6px 0; }
+  .meta { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:12px; }
+  .meta .kind { font-weight:700; }
+  .meta .date { color:var(--muted); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .b-ok { color:var(--ok); background:var(--ok-bg); } .b-warn { color:var(--warn); background:var(--warn-bg); }
+  .b-grey { color:var(--grey); background:var(--grey-bg); }
+  b.rv { color:var(--warn); }
+  figure { margin:10px 0; }
+  figcaption { font-size:12px; color:var(--muted); }
+  svg.pic { width:100%; height:auto; display:block; max-width:680px; }
+  svg .lab { font-size:12px; fill:var(--fg); }
+  svg .km { fill:var(--muted); font-size:11px; }
+  svg .tick { font-size:11px; fill:var(--muted); }
+  svg .grid { stroke:#e1e0d9; stroke-width:1; }
+  svg .zero { stroke:#9aa3ab; stroke-width:1.2; }
+  svg .whisk { stroke:#9aa3ab; stroke-width:2; stroke-linecap:round; opacity:.55; }
+  svg .curve { fill:none; stroke-width:2; }
+  .stmt { background:var(--bg); border-radius:4px; padding:6px 10px; }
+  .insample { font-size:13px; color:var(--warn); }
+  details { margin-top:8px; font-size:13px; }
+  details summary { cursor:pointer; color:var(--accent); }
+  .tw { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:12px; margin:6px 0; }
+  th, td { text-align:left; padding:3px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  td.n { text-align:right; white-space:nowrap; } td.r { color:var(--muted); }
+  span.f { color:#a3261b; font-weight:700; } span.w { color:var(--grey); }
+  .links { color:var(--muted); }
+  dl.gloss { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; margin:6px 0; font-size:14px; }
+  dl.gloss dt { font-weight:600; } dl.gloss dd { margin:0; }
+  footer { padding:6px 16px 14px; font-size:11px; color:var(--muted); max-width:820px; }
+  footer p { margin:3px 0; }
+  /* Each picture is drawn wide and narrow; phones get the narrow one. */
+  svg.pic.narrow { display:none; }
+  svg.pic.narrow .lab { font-size:13px; } svg.pic.narrow .tick { font-size:12px; }
+  @media (max-width: 560px) {
+    dl.gloss { grid-template-columns:1fr; } dl.gloss dd { margin-bottom:6px; }
+    svg.pic.wide { display:none; } svg.pic.narrow { display:block; }
+    main { padding:0 8px 16px; } .box, .finding { padding:10px 10px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <nav class="pages"><a href="index.html">Predictions</a><a href="gauges.html">Measurements</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="compare.html">Comparisons</a><a href="interpretation.html" aria-current="page">Interpretation</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="status.html">Data status</a></nav>
+  <h1>Interpretation: what the differences tell us</h1>
+  <span class="sub">Measured water levels compared with the published predictions and with our guesses, Brisbane River, the Bar to Colleges Crossing. <!--__PERIOD__--></span>
+</header>
+<main>
+  <section class="box">
+    <h2>How to read this page</h2>
+    <p>Each finding is dated and kept as it was written. Its figures are worked out again every night from the <a href="compare.html">Comparisons</a> page, and shown both as when written and as now. If a figure stops meeting its finding's rule, the finding is marked <span class="badge b-warn">Figures have changed – review</span>, and is looked at again; its words are changed only by a new, dated edit.</p>
+    <p><span class="tk k-conclusion">Conclusion</span> seen at two or more neighbouring gauges, from 20 or more tides each, and not resting on figures fitted to the same tides. <span class="tk k-hypothesis">Hypothesis</span> what we think explains a pattern, with what would show it wrong written down first. <span class="tk k-open">Open question</span> a pattern with no explanation yet.</p>
+    <ol class="toc"><!--__TOC__--></ol>
+  </section>
+  <!--__FINDINGS__-->
+  <section class="box" id="words">
+    <h2>Words used on this page</h2>
+    <svg viewBox="0 0 680 170" class="pic" role="img" aria-label="Sketch: the tide at the Bar and the same tide further up the river, later. The time between their high waters is the delay; the height from low to high water is the tide's size.">
+      <line x1="40" y1="140" x2="660" y2="140" class="grid"/>
+      <path class="curve" stroke="#2a78d6" d="M40,90 C90,90 110,30 160,30 C210,30 230,140 280,140 C330,140 350,30 400,30 C450,30 470,140 520,140 C570,140 590,90 640,90"/>
+      <path class="curve" stroke="#eb6834" stroke-dasharray="6 4" d="M100,90 C150,90 170,30 220,30 C270,30 290,140 340,140 C390,140 410,30 460,30 C510,30 530,140 580,140 C620,140 640,110 660,98"/>
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5d6873"/></marker></defs>
+      <line x1="160" y1="20" x2="218" y2="20" stroke="#5d6873" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="190" y="13" class="lab" text-anchor="middle">delay</text>
+      <line x1="160" y1="30" x2="160" y2="140" stroke="#5d6873" stroke-width="1.5"/>
+      <text x="152" y="118" class="lab" text-anchor="end">size of the tide</text>
+      <text x="44" y="162" class="lab" fill="#2a78d6">— at the Bar</text>
+      <text x="150" y="162" class="lab">- - - further up the river</text>
+    </svg>
+    <dl class="gloss">
+      <dt>Published, predicted</dt><dd>The times and heights on the Predictions page: Maritime Safety Queensland's (MSQ's) predictions for the Brisbane Bar, moved up the river by MSQ's published delays and scaled by its published ratios.</dd>
+      <dt>Our guesses</dt><dd>The Guesswork page's figures: where our gauges disagree with MSQ's, named and dated guesses worked out from the gauges replace MSQ's figures.</dd>
+      <dt>Delay (lag)</dt><dd>How long after high or low water at the Bar the same high or low water reaches a place up the river.</dd>
+      <dt>Size of the tide (range)</dt><dd>The height from low water to the next high water, or back down.</dd>
+      <dt>Spread</dt><dd>How much a difference varies from tide to tide (the standard deviation): about two tides in three fall within that much of the average.</dd>
+      <dt>Against the Bar's own</dt><dd>A difference with the Bar's own difference taken off. Everything up the river starts from MSQ's prediction for the Bar, so a tide that comes late at the Bar comes late everywhere; taking the Bar's difference off leaves what the river itself does.</dd>
+      <dt>Fitted to the same tides</dt><dd>A guess worked out from some tides fits those tides well by design, so they can't test it. Only later tides can.</dd>
+      <dt>Floor</dt><dd>Some gauges are dry at low water, so only their high water can be checked.</dd>
+    </dl>
+  </section>
+</main>
+<footer>
+  <p>A hobby project's analysis, not advice. Official tide predictions are MSQ's. Findings are written in <a href="https://github.com/RowanP4069/Brisbane-River-tides/blob/main/data/findings.toml">data/findings.toml</a>; the figures come from <code>compare_gauges.py</code>. Times are AEST (UTC+10). <!--__BUILT__--></p>
+</footer>
+</body>
+</html>

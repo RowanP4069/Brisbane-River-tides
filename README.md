@@ -18,6 +18,7 @@ Interactive pages that show the **predicted tide** along the Brisbane River, fro
   - [Limitations](#limitations)
 - [Gauges (measured)](#gauges-measured)
 - [Comparisons](#comparisons)
+- [Interpretation](#interpretation)
 - [Report the flow](#report-the-flow)
   - [Results page](#results-page)
 - [Guesswork: Brisbane Bar to the weir ruin](#guesswork-brisbane-bar-to-the-weir-ruin)
@@ -37,6 +38,7 @@ All the pages share a link bar at the top, in this order. The site is rebuilt ev
 | Measurements | [gauges.html](https://rowanp4069.github.io/Brisbane-River-tides/gauges.html) | Measured river levels from the last 24 to 72 hours |
 | Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox carrying the model on above Kholo Creek with named guesses |
 | Comparisons | [compare.html](https://rowanp4069.github.io/Brisbane-River-tides/compare.html) | Any two of the saved readings, the predictions and the guesses compared, for a period you choose |
+| Interpretation | [interpretation.html](https://rowanp4069.github.io/Brisbane-River-tides/interpretation.html) | What the differences tell us: dated findings in plain language, each with a picture, their figures worked out again every night |
 | Report the flow | [report.html](https://rowanp4069.github.io/Brisbane-River-tides/report.html) | Report which way the water was moving (citizen science) |
 | Report the flow (results) | [results.html](https://rowanp4069.github.io/Brisbane-River-tides/results.html) | Every report and field observation so far, by reach |
 | Data status | [status.html](https://rowanp4069.github.io/Brisbane-River-tides/status.html) | Whether the data collection is keeping up: per source, the last run, the buffer at the source and 7 days of coverage; open a source for its units, runs per day and rules |
@@ -95,6 +97,12 @@ The **Comparisons** page (`compare.html`; called Measured vs predicted before v0
 
 `docs/data-sources.md` describes the sources.
 
+## Interpretation
+
+The **Interpretation** page (`interpretation.html`, noindex) says what the differences on the Comparisons page tell us, as dated findings in plain language, each with a picture drawn from the data. Each finding is a **conclusion** (seen at two or more neighbouring gauges, from 20 or more tides each, and not resting on figures fitted to the same tides), a **hypothesis** (with what would show it wrong written down first) or an **open question**.
+
+The findings are written by hand in [`data/findings.toml`](data/findings.toml); the build never changes their words. `build_interpretation.py` works each finding's figures out again from the CSVs `compare_gauges.py` writes to `output/compare/`, and shows them as when the finding was written and as now. A figure that no longer meets its finding's rule marks the finding *Figures have changed – review*; one that needs more tides shows *Waiting for data*. Timing figures can be taken *against the Bar's own* difference, since everything up the river starts from MSQ's prediction for the Bar. Above Kholo Creek the rule in [`docs/hypotheses.md`](docs/hypotheses.md) still applies: hypotheses only.
+
 **The comparison.** `compare_gauges.py` reads the saved readings: run `git fetch origin gauge-data`, then `python compare_gauges.py` (optionally `--since` / `--until`). For each gauge it reports the datum offset (council gauges read AHD, the model LAT), how far the measured level strays from the prediction, and how early or late each high and low water came, with high and low water reported separately. The fitting is done once in Python; the page only averages over the period you choose. The script's description lists the method's known limits. Two things the council data does: a gauge only reports when the level moves a step (1 to 5 cm), and the Jindalee and Moggill gauges seem unable to read low water.
 
 **Guesses** (roadmap item 30). The guess model at each gauge is worked out with the Guesswork page's own functions: our ratios from Cairncross Dock to Seventeen Mile Rocks, our lags from Tennyson to Wacol, and G-lag, G-ratio-spring and G-ratio-neap above Kholo Creek; at the Bar, Goodna and Moggill the guesses are MSQ's figures, marked "same as predictions". Against the readings the datum offset is fitted separately for each model. A guess fitted to a day's readings can't be tested on it (`not_a_test_on` in `data/guesses.csv`), so measured vs guesses marks a row *in-sample* when the period overlaps those days; most guesses were fitted on 1 to 29 Nov 2026. Guesses vs predicted needs no readings: the two models every 5 minutes over the chosen days, and their high and low waters paired. `compare_gauges.py` writes `summary.csv` and `events.csv` (measured vs predicted), `summary_guess.csv` and `events_guess.csv` (measured vs guesses, Colleges Crossing included) and `summary_gp.csv` and `events_gp.csv` (guess − predicted).
@@ -148,6 +156,7 @@ You only need this to make pages for other dates or settings, or to work on the 
 | Guesses | `river_tides.py --sandbox` | `output/guesswork.html` |
 | Gauges | `build_gauges.py` | `output/gauges.html` |
 | Comparisons | `compare_gauges.py` | `output/compare.html` |
+| Interpretation | `build_interpretation.py` (after `compare_gauges.py`) | `output/interpretation.html` |
 | Report the flow | `build_report.py` | `output/report.html` |
 | Report the flow (results) | `build_results.py` | `output/results.html` |
 | Data status | `build_status.py` | `output/status.html` |

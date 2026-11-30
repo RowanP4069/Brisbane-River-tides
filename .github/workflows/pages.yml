@@ -62,6 +62,9 @@ jobs:
       - run: python build_gauges.py --stamp --out site/gauges.html
       # Comparisons: the readings saved so far, the predictions and the guesses (item 30).
       - run: python compare_gauges.py --stamp --out site/compare.html
+      # Interpretation (item 28): the dated findings in data/findings.toml, their figures
+      # worked out again from the Comparisons CSVs just written (output/compare/).
+      - run: python build_interpretation.py --stamp --out site/interpretation.html
       # Report the flow: the form page, with the last 30 days of reports on its map.
       - run: python build_report.py --stamp --out site/report.html
       # Report the flow (results): every report and field observation so far, by reach,

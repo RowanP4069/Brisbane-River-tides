@@ -1,0 +1,426 @@
+# Findings for the Interpretation page (interpretation.html; roadmap item 28).
+#
+# Each [[finding]] is written by hand and dated. build_interpretation.py never changes
+# its words: it works each figure out again from the Comparisons page's CSVs and shows
+# it as when written ('then') and as of the build. A figure with a 'holds' rule that it
+# no longer meets marks the finding 'Figures have changed – review'; one with fewer
+# tides than its min_n shows 'Waiting for data'. Change a finding only by a dated edit.
+#
+# Fields:
+#   id, kind (conclusion | hypothesis | open), written (YYYY-MM-DD), headline,
+#   body (paragraphs of fact, plain language), statement (what we think),
+#   wrong_if (needed for a hypothesis), in_sample_until (when it rests on our guesses),
+#   detail (paragraphs, folded), links (HTML, folded),
+#   picture: type timing | range, gauges (ids, top to bottom), series [{pair, kind
+#     (HW | LW, timing only), label, hollow}], vs (word after 'earlier than'), spread,
+#     caption, alt
+#   [[finding.figures]]: label, pair (mp = measured vs predicted, mg = measured vs
+#     guesses), gauge (id), stat (see STATS in build_interpretation.py), since (for
+#     new_hw_dt), relative_to_bar, then, holds ('>= 1.0', 'abs<= 3', ...), min_n
+#
+# A conclusion: the same sign at 2 or more neighbouring gauges, 20 or more tides each,
+# and not resting on figures fitted to the same tides. A hypothesis: a pattern with the
+# rule that would show it wrong written down first. An open question: a pattern with no
+# explanation yet. Above Kholo Creek the 14 Nov 2026 rule applies (docs/hypotheses.md).
+#
+# Gauges: 046046A Bar, E1594 Breakfast Ck, E1857 Hawthorne, E6749 City Gauge,
+# E1855 Port Office, E1856 St Lucia, E1588 Oxley Ck, E1765 Jindalee, 540670 Goodna,
+# E1764 Moggill, 540063 Colleges Crossing.
+
+[page]
+version = 1
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F1"
+kind = "conclusion"
+written = "2026-11-30"
+headline = "The tide rises and falls more than published from Hawthorne to the city"
+body = [
+  "At Hawthorne, the City Gauge and the Port Office, the measured difference between high and low water is 5 to 6% bigger than on the Predictions page: about 6 to 9 cm more on an average tide of 1.4 to 1.6 m.",
+  "At the Brisbane Bar the measured tide is already about 2% bigger than MSQ's prediction for the Bar, so about 3 to 4% of the difference is added in the river itself.",
+  "The Guesswork page's spring and neap ratios bring the difference down to about 1%. They were worked out from these same tides, so that shows they fit, not that they predict.",
+]
+statement = "MSQ's published ratios for Hawthorne to the city understate the tide's size by a few per cent."
+in_sample_until = "2026-11-29"
+detail = [
+  "Tide size is the rise from low water to the next high water, or the fall to the next low, at the gauge, compared tide by tide with the same tide on the page being compared with. Breakfast Creek (16 tides) and St Lucia (68 tides) are bigger too, by 2 to 3%, and Oxley Creek is as published.",
+  "Against the Bar's own difference the river adds 3.0% at Hawthorne, 4.4% at the City Gauge and 3.8% at the Port Office.",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>. Guesswork page: <a href="guesswork.html">the table of differences from MSQ</a>. Roadmap items 5 and 29.']
+[finding.picture]
+type = "range"
+gauges = ["046046A", "E1594", "E1857", "E6749", "E1855", "E1856", "E1588"]
+series = [{pair = "mp", label = "Measured vs published"}, {pair = "mg", label = "Measured vs our guesses"}]
+caption = "How much bigger the measured tide is, on average, at each gauge. Hover or tap a bar for the number of tides."
+alt = "Bar chart: measured tides are 6 to 9 cm bigger than published from Hawthorne to the Port Office, and 0 to 2 cm bigger than our guesses."
+[[finding.figures]]
+label = "Hawthorne, tide size vs published"
+pair = "mp"
+gauge = "E1857"
+stat = "range_pct"
+then = 4.9
+holds = ">= 2"
+min_n = 20
+[[finding.figures]]
+label = "City Gauge, tide size vs published"
+pair = "mp"
+gauge = "E6749"
+stat = "range_pct"
+then = 6.3
+holds = ">= 2"
+min_n = 20
+[[finding.figures]]
+label = "Port Office, tide size vs published"
+pair = "mp"
+gauge = "E1855"
+stat = "range_pct"
+then = 5.7
+holds = ">= 2"
+min_n = 20
+[[finding.figures]]
+label = "City Gauge, tide size vs published, against the Bar's own"
+pair = "mp"
+gauge = "E6749"
+stat = "range_pct"
+relative_to_bar = true
+then = 4.4
+holds = ">= 1"
+min_n = 20
+[[finding.figures]]
+label = "Bar, tide size vs MSQ's Bar prediction"
+pair = "mp"
+gauge = "046046A"
+stat = "range_pct"
+then = 1.8
+[[finding.figures]]
+label = "City Gauge, tide size vs our guesses"
+pair = "mg"
+gauge = "E6749"
+stat = "range_pct"
+then = 1.3
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F2"
+kind = "hypothesis"
+written = "2026-11-30"
+headline = "Low water comes earlier than published in the lower river; high water is close"
+body = [
+  "At the City Gauge and the Port Office, low water comes on average 4 to 5 minutes before the time on the Predictions page, and high water about 1 minute before (46 to 48 tides each). Hawthorne and Breakfast Creek show low water about 6 minutes early, from fewer tides (10 to 12). At the Bar itself both come 2 to 3 minutes late.",
+  "The Predictions page moves the Bar's tide up the river by one delay for each place: the average of MSQ's high-water and low-water delays. MSQ's tables give low water the longer delay at every gauge from Breakfast Creek to Oxley Creek (1.4 minutes longer at the city, 15 minutes at St Lucia). The gauges show the opposite: low water's delay is the same as high water's or 1 to 4 minutes shorter.",
+]
+statement = "Between the Bar and Oxley Creek, low water travels up the river at least as fast as high water, so one delay per place fits better than MSQ's separate high- and low-water delays."
+wrong_if = "over 20 or more tides at the City Gauge, the Port Office, St Lucia or Oxley Creek, the measured low-water delay comes out more than 2 minutes longer than the high-water delay."
+detail = [
+  "Measured delays, from the Bar's predicted time to the gauge's measured high or low water: City Gauge high water 35.0 and low water 31.4 minutes (MSQ: 35.5 and 37.0); St Lucia 61.3 and 60.1 (MSQ: 53.7 and 68.9); Oxley Creek 69.8 and 66.9 (MSQ: 65.3 and 86.6).",
+  "This is evidence on roadmap item 4 (separate high- and low-water delays): using MSQ's separate delays would move low water the wrong way.",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>. Roadmap item 4.']
+[finding.picture]
+type = "timing"
+gauges = ["046046A", "E1594", "E1857", "E6749", "E1855", "E1856", "E1588"]
+series = [{pair = "mp", kind = "HW", label = "High water"}, {pair = "mp", kind = "LW", label = "Low water"}]
+caption = "Average time of high and low water at each gauge, against the Predictions page. Hover or tap a mark for the number of tides."
+alt = "Dot chart: low water 4 to 9 minutes early from Breakfast Creek to Oxley Creek; high water within about 4 minutes except at Oxley Creek."
+[[finding.figures]]
+label = "City Gauge, low water vs published"
+pair = "mp"
+gauge = "E6749"
+stat = "lw_dt"
+then = -4.9
+[[finding.figures]]
+label = "Port Office, low water vs published"
+pair = "mp"
+gauge = "E1855"
+stat = "lw_dt"
+then = -4.0
+[[finding.figures]]
+label = "City Gauge, low-water delay minus high-water delay"
+pair = "mp"
+gauge = "E6749"
+stat = "lag_gap"
+then = -3.6
+holds = "<= 2"
+min_n = 20
+[[finding.figures]]
+label = "Port Office, low-water delay minus high-water delay"
+pair = "mp"
+gauge = "E1855"
+stat = "lag_gap"
+then = -2.8
+holds = "<= 2"
+min_n = 20
+[[finding.figures]]
+label = "St Lucia, low-water delay minus high-water delay"
+pair = "mp"
+gauge = "E1856"
+stat = "lag_gap"
+then = -1.2
+holds = "<= 2"
+min_n = 20
+[[finding.figures]]
+label = "Oxley Creek, low-water delay minus high-water delay"
+pair = "mp"
+gauge = "E1588"
+stat = "lag_gap"
+then = -2.9
+holds = "<= 2"
+min_n = 20
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F3"
+kind = "conclusion"
+written = "2026-11-30"
+headline = "Published times are several minutes out at Oxley Creek and Jindalee"
+body = [
+  "At Oxley Creek, high water comes on average 6 minutes before the time on the Predictions page and low water 9 minutes before (34 to 35 tides). At Jindalee, 13.5 km further up, high water comes 9 minutes after it (47 tides). St Lucia below and Goodna above are within 3 minutes.",
+  "Between the two gauges, MSQ's tables give Indooroopilly a longer delay than Seventeen Mile Rocks, 7 km upstream, as if the tide reached the upstream place first. The Predictions page follows MSQ's tables as published, so the times on either side are pulled the wrong way: too late below, too early above.",
+]
+statement = "MSQ's delays for Indooroopilly and Seventeen Mile Rocks put the published times at Oxley Creek and Jindalee several minutes out."
+detail = [
+  "Jindalee is dry at low water (the gauge has a floor), so only its high water can be checked.",
+  "The project asked MSQ about the reversal on 9 Nov 2026; no reply yet (roadmap item 2).",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>. Roadmap item 2; the fix on the Guesswork page is F6.']
+[finding.picture]
+type = "timing"
+gauges = ["E1856", "E1588", "E1765", "540670"]
+series = [{pair = "mp", kind = "HW", label = "High water"}, {pair = "mp", kind = "LW", label = "Low water"}]
+caption = "Average time of high and low water against the Predictions page. Jindalee and Goodna can't be checked at low water."
+alt = "Dot chart: Oxley Creek 6 to 9 minutes early, Jindalee 9 minutes late, St Lucia and Goodna within 3 minutes."
+[[finding.figures]]
+label = "Oxley Creek, high water vs published"
+pair = "mp"
+gauge = "E1588"
+stat = "hw_dt"
+then = -6.1
+holds = "<= -3"
+min_n = 20
+[[finding.figures]]
+label = "Oxley Creek, low water vs published"
+pair = "mp"
+gauge = "E1588"
+stat = "lw_dt"
+then = -9.0
+holds = "<= -3"
+min_n = 20
+[[finding.figures]]
+label = "Jindalee, high water vs published"
+pair = "mp"
+gauge = "E1765"
+stat = "hw_dt"
+then = 8.9
+holds = ">= 3"
+min_n = 20
+[[finding.figures]]
+label = "Oxley Creek, high water vs published, against the Bar's own"
+pair = "mp"
+gauge = "E1588"
+stat = "hw_dt"
+relative_to_bar = true
+then = -9.1
+[[finding.figures]]
+label = "Jindalee, high water vs published, against the Bar's own"
+pair = "mp"
+gauge = "E1765"
+stat = "hw_dt"
+relative_to_bar = true
+then = 5.9
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F4"
+kind = "open"
+written = "2026-11-30"
+headline = "High water at Moggill comes early and varies more than further down"
+body = [
+  "At the Moggill gauge, high water comes on average 5 minutes before the time on the Predictions page (40 tides). From tide to tide it varies by about 8 minutes, against 4 to 6 minutes at the gauges from the Bar to Jindalee.",
+  "Goodna, 4.5 km downstream, is 3 minutes late with a spread of 3 minutes, but from only 8 tides. The Moggill gauge is dry at low water, so only high water can be checked.",
+]
+statement = "Why Moggill is early and varies more is not known yet."
+detail = [
+  "Spread here is the standard deviation of the tide-by-tide differences: about two tides in three fall within that many minutes of the average.",
+  "Related: the watch list of high-water anomalies from Goodna to Colleges Crossing (roadmap item 34).",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>. Roadmap item 34.']
+[finding.picture]
+type = "timing"
+gauges = ["E1588", "E1765", "540670", "E1764"]
+series = [{pair = "mp", kind = "HW", label = "High water"}]
+spread = true
+caption = "Average time of high water against the Predictions page, with the spread from tide to tide."
+alt = "Dot chart: Moggill high water 5 minutes early with a spread of 8 minutes, wider than the gauges below."
+[[finding.figures]]
+label = "Moggill, high water vs published"
+pair = "mp"
+gauge = "E1764"
+stat = "hw_dt"
+then = -4.6
+holds = "<= -2"
+min_n = 20
+[[finding.figures]]
+label = "Moggill, spread of high water"
+pair = "mp"
+gauge = "E1764"
+stat = "hw_sd"
+then = 8.3
+holds = ">= 6.5"
+min_n = 20
+[[finding.figures]]
+label = "Jindalee, spread of high water"
+pair = "mp"
+gauge = "E1765"
+stat = "hw_sd"
+then = 4.4
+[[finding.figures]]
+label = "Goodna, high water vs published"
+pair = "mp"
+gauge = "540670"
+stat = "hw_dt"
+then = 2.9
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F5"
+kind = "hypothesis"
+written = "2026-11-30"
+headline = "High water at Colleges Crossing varies widely from tide to tide"
+body = [
+  "Above Kholo Creek MSQ publishes no figures, so Colleges Crossing is compared with the Guesswork page's guesses. On average high water there matches the guess (39 tides; the guess was worked out from these tides), but from tide to tide it varies by about 10 minutes, more than at any gauge below.",
+  "The gauge is dry at low water, so only high water can be checked.",
+]
+statement = "Most of that spread comes from changes in the river's fresh-water flow, which raise and delay high water this far up."
+wrong_if = "once there is an estimate of the fresh-water flow (roadmap item 9), the spread on low-flow days is no smaller than on the others."
+in_sample_until = "2026-11-29"
+detail = [
+  "Above Kholo Creek the project makes no predictions, only guesses and dated hypotheses (the rule of 14 Nov 2026). This one can't be tested until the flow estimate exists.",
+]
+links = ['High-water timing up to Colleges Crossing is also hypothesis H1 in <a href="https://github.com/RowanP4069/Brisbane-River-tides/blob/main/docs/hypotheses.md">docs/hypotheses.md</a>. Roadmap items 9, 26 and 34.']
+[finding.picture]
+type = "timing"
+gauges = ["E1765", "540670", "E1764", "540063"]
+series = [{pair = "mg", kind = "HW", label = "High water"}]
+vs = "our guesses"
+spread = true
+caption = "Average time of high water against the Guesswork page's guesses, with the spread from tide to tide."
+alt = "Dot chart: Colleges Crossing high water on the guess on average, with a spread of 10 minutes, the widest of the gauges."
+[[finding.figures]]
+label = "Colleges Crossing, spread of high water"
+pair = "mg"
+gauge = "540063"
+stat = "hw_sd"
+then = 9.9
+holds = ">= 7"
+min_n = 20
+[[finding.figures]]
+label = "Colleges Crossing, high water vs our guess"
+pair = "mg"
+gauge = "540063"
+stat = "hw_dt"
+then = 0.1
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F6"
+kind = "hypothesis"
+written = "2026-11-30"
+headline = "Our guessed delays put Oxley Creek and Jindalee back on time"
+body = [
+  "On the Guesswork page, the delays from Tennyson to Wacol come from the Oxley Creek and Jindalee gauges instead of MSQ's tables (see F3). Against those guesses, high water at Oxley Creek is on average 2 minutes late and at Jindalee less than half a minute late (37 and 47 tides).",
+  "The guesses were worked out from these same tides, so this shows they fit, not that they predict. The test is on tides from 30 November 2026 on.",
+]
+statement = "On new tides, the guessed delays stay within 3 minutes on average at both gauges."
+wrong_if = "after 20 or more new tides at either gauge, high water averages more than 3 minutes from the guess, counted against the Bar's own difference on the same days."
+in_sample_until = "2026-11-29"
+detail = [
+  "Against the Bar's own difference: the Guesswork page starts from MSQ's prediction for the Bar, so a tide that comes late at the Bar comes late everywhere. Taking the Bar's difference off tests the guessed delays themselves.",
+]
+links = ['Comparisons page: <a href="compare.html">tick measured and guesses</a>. Roadmap item 32.']
+[finding.picture]
+type = "timing"
+gauges = ["E1856", "E1588", "E1765", "540670"]
+series = [{pair = "mp", kind = "HW", label = "Against published"}, {pair = "mg", kind = "HW", label = "Against our guesses", hollow = true}]
+caption = "Average time of high water, against the Predictions page (filled) and against the Guesswork page's guesses (open). Tides to 30 Nov 2026 include the ones the guesses were fitted to."
+alt = "Dot chart: at Oxley Creek and Jindalee high water is 6 to 9 minutes out against the published times and within 2 minutes against our guesses."
+[[finding.figures]]
+label = "Oxley Creek, high water vs our guess (all tides)"
+pair = "mg"
+gauge = "E1588"
+stat = "hw_dt"
+then = 1.6
+[[finding.figures]]
+label = "Jindalee, high water vs our guess (all tides)"
+pair = "mg"
+gauge = "E1765"
+stat = "hw_dt"
+then = 0.4
+[[finding.figures]]
+label = "Oxley Creek, new tides from 30 Nov, against the Bar's own"
+pair = "mg"
+gauge = "E1588"
+stat = "new_hw_dt"
+since = "2026-11-30"
+relative_to_bar = true
+holds = "abs<= 3"
+min_n = 20
+[[finding.figures]]
+label = "Jindalee, new tides from 30 Nov, against the Bar's own"
+pair = "mg"
+gauge = "E1765"
+stat = "new_hw_dt"
+since = "2026-11-30"
+relative_to_bar = true
+holds = "abs<= 3"
+min_n = 20
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F7"
+kind = "open"
+written = "2026-11-30"
+headline = "Measured from the Bar's real tide, the lower river's high water comes sooner than MSQ's delays"
+body = [
+  "MSQ's own predictions for the Brisbane Bar are about 3 minutes early for high water and 2 minutes early for low water (55 and 56 tides).",
+  "From Breakfast Creek to St Lucia, measured high water is within about 4 minutes of the published time. So, counted from the Bar's real high water rather than its predicted one, high water reaches these places 3 to 7 minutes sooner than MSQ's delays say.",
+]
+statement = "Not known yet whether the river's delays are a few minutes short of MSQ's, or the Bar's 3 minutes is a quirk of how MSQ's predictions and our readings are compared there."
+detail = [
+  "MSQ's Bar predictions are given every 10 minutes and the Bar gauge reads every minute; the times of high and low water are fitted the same way on both.",
+  "Against the Bar's own difference, high water: Breakfast Creek −6.9, Hawthorne −3.4, City Gauge −4.3, Port Office −4.2, St Lucia −3.0 minutes.",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>.']
+[finding.picture]
+type = "timing"
+gauges = ["046046A", "E1594", "E1857", "E6749", "E1855", "E1856"]
+series = [{pair = "mp", kind = "HW", label = "High water"}]
+spread = true
+caption = "Average time of high water against the Predictions page, with the spread from tide to tide. The Bar's own is at the top."
+alt = "Dot chart: high water 3 minutes late at the Bar and between 4 minutes early and on time from Breakfast Creek to St Lucia."
+[[finding.figures]]
+label = "Bar, high water vs MSQ's Bar prediction"
+pair = "mp"
+gauge = "046046A"
+stat = "hw_dt"
+then = 3.0
+holds = ">= 1.5"
+min_n = 20
+[[finding.figures]]
+label = "City Gauge, high water vs published, against the Bar's own"
+pair = "mp"
+gauge = "E6749"
+stat = "hw_dt"
+relative_to_bar = true
+then = -4.3
+holds = "<= -1.5"
+min_n = 20
+[[finding.figures]]
+label = "St Lucia, high water vs published, against the Bar's own"
+pair = "mp"
+gauge = "E1856"
+stat = "hw_dt"
+relative_to_bar = true
+then = -3.0
+holds = "<= -1.5"
+min_n = 20
