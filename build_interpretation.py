@@ -31,7 +31,8 @@ HERE = Path(__file__).parent
 AEST = timezone(timedelta(hours=10))
 BAR = "046046A"
 PAIRS = {"mp": ("summary.csv", "events.csv"),          # measured vs predicted
-         "mg": ("summary_guess.csv", "events_guess.csv")}  # measured vs guesses
+         "mg": ("summary_guess.csv", "events_guess.csv"),  # measured vs guesses
+         "free": ("summary_free.csv", "events_free.csv")}  # timed from the readings alone (F8)
 KINDS = {"conclusion": "Conclusion", "hypothesis": "Hypothesis", "open": "Open question"}
 SERIES = ["#2a78d6", "#eb6834"]   # first and second series in a picture
 STATS = {   # stat: (unit, how it is shown)
@@ -43,6 +44,8 @@ STATS = {   # stat: (unit, how it is shown)
     "lag_gap": ("min", "Measured low-water delay minus high-water delay, minutes"),
     "new_hw_dt": ("min", "High water on new tides, minutes after the guess"),
     "rms_cm": ("cm", "Typical height difference (RMS), cm"),
+    # pair "free" only: from the readings alone, against the Bar's measured times (F8).
+    "free_gap": ("min", "Low-water delay minus high-water delay, timed from the readings alone, minutes"),
 }
 OPS = {">=": lambda v, x: v >= x, "<=": lambda v, x: v <= x, ">": lambda v, x: v > x,
        "<": lambda v, x: v < x, "abs<=": lambda v, x: abs(v) <= x, "abs>=": lambda v, x: abs(v) >= x}
@@ -61,7 +64,9 @@ class Data:
         d = Path(csv_dir)
         self.summary, self.events = {}, {}
         for pair, (s, e) in PAIRS.items():
-            rows = lambda name: list(csv.DictReader((d / name).read_text(encoding="utf-8").splitlines()))
+            # The "free" files came with F8 (2026-11-30); older CSV folders lack them.
+            rows = lambda name: (list(csv.DictReader((d / name).read_text(encoding="utf-8").splitlines()))
+                                 if (d / name).exists() or pair != "free" else [])
             self.summary[pair] = {r["gauge"]: r for r in rows(s)}
             self.events[pair] = rows(e)
 
@@ -80,6 +85,12 @@ class Data:
     def stat(self, pair, gauge, stat, since=None):
         """(value, number of tides) of one stat at one gauge; (None, 0) if not there."""
         row = self.summary[pair].get(gauge)
+        if stat == "free_gap":
+            evs = [e for e in self.events[pair] if e["gauge"] == gauge
+                   and (not since or e["meas_time"][:10] >= since)]
+            h = [float(e["delay_min"]) for e in evs if e["kind"] == "HW"]
+            lw = [float(e["delay_min"]) for e in evs if e["kind"] == "LW"]
+            return (statistics.fmean(lw) - statistics.fmean(h) if h and lw else None), min(len(h), len(lw))
         if stat in ("range_cm", "new_hw_dt"):
             evs = [e for e in self.events[pair] if e["gauge"] == gauge]
             if stat == "range_cm":
@@ -157,8 +168,14 @@ def load_findings(path):
                 float(x)
             if g["stat"] == "new_hw_dt" and "since" not in g:
                 raise ValueError(f"finding {f['id']}: new_hw_dt needs since")
-        if f["picture"].get("type") not in ("timing", "range"):
-            raise ValueError(f"finding {f['id']}: picture type must be timing or range")
+            if (g["stat"] == "free_gap") != (g["pair"] == "free"):
+                raise ValueError(f"finding {f['id']}: free_gap goes with pair free, and only it")
+        if f["picture"].get("type") not in PICTURES:
+            raise ValueError(f"finding {f['id']}: picture type must be one of {sorted(PICTURES)}")
+        if "withdrawn" in f:
+            datetime.strptime(f["withdrawn"], "%Y-%m-%d")
+            if not f.get("withdrawn_note"):
+                raise ValueError(f"finding {f['id']}: a withdrawn finding needs withdrawn_note")
     return doc.get("page", {}), out
 
 
@@ -328,10 +345,66 @@ def svg_range(pic, data, narrow=False):
     return "".join(o)
 
 
+def svg_gap(pic, data, narrow=False):
+    """Dot chart (F8): per gauge, the measured low-water delay minus high-water delay
+    (timed from the readings alone, with its 95% interval) beside MSQ's (hollow)."""
+    rows = pic["gauges"]
+    pts, allv = [], []
+    for ri, g in enumerate(rows):
+        r = data.summary["free"].get(g)
+        if not r:
+            continue
+        v, e, pub = num(r["gap_min"]), num(r["gap_2se_min"]), num(r["pub_gap_min"])
+        n = min(int(r["n_hw"] or 0), int(r["n_lw"] or 0))
+        pts.append((ri, v, e, pub, n))
+        allv += [x for x in (pub, None if v is None else v - (e or 0), None if v is None else v + (e or 0)) if x is not None]
+    lo, hi = nice_range(allv, -5, 5)
+    W, left, right, top, rh = (400, 132, 390, 44, 32) if narrow else (680, 170, 650, 44, 32)
+    H = top + rh * len(rows) + 46
+    x = lambda m: left + (m - lo) * (right - left) / (hi - lo)
+    c = SERIES[0]
+    o = [svg_open(W, H, pic, narrow)]
+    lx = 10 if narrow else left
+    o.append(f'<circle cx="{lx + 6}" cy="20" r="5.5" fill="{c}" stroke="{c}" stroke-width="2"/>'
+             f'<text x="{lx + 18}" y="24" class="lab">Measured</text>')
+    lx += 30 + 7.2 * 8
+    o.append(f'<path d="M{lx + 6} 14 l6 6 l-6 6 l-6 -6 z" fill="none" stroke="{SERIES[1]}" stroke-width="2"/>'
+             f'<text x="{lx + 18}" y="24" class="lab">MSQ\'s tables</text>')
+    t = lo
+    while t <= hi:
+        o.append(f'<line x1="{x(t):.1f}" y1="{top - 6}" x2="{x(t):.1f}" y2="{top + rh * len(rows) - 6}" class="{"zero" if t == 0 else "grid"}"/>')
+        o.append(f'<text x="{x(t):.1f}" y="{top + rh * len(rows) + 10}" class="tick" text-anchor="middle">'
+                 f'{"same" if t == 0 else f"{t:+d}".replace("-", "−")}</text>')
+        t += 5
+    yb = top + rh * len(rows) + 30
+    o.append(f'<text x="{left}" y="{yb}" class="lab">← low water quicker (minutes)</text>'
+             f'<text x="{right}" y="{yb}" class="lab" text-anchor="end">low water slower →</text>')
+    for ri, g in enumerate(rows):
+        km = data.km(g)
+        o.append(f'<text x="{left - 12}" y="{top + rh * ri + 14}" class="lab" text-anchor="end">{E(data.short(g))}'
+                 f'{"" if km is None or narrow else f" <tspan class=km>km {km:.0f}</tspan>"}</text>')
+    for ri, v, e, pub, n in pts:
+        y = top + rh * ri + 10
+        name = E(data.short(rows[ri]))
+        if pub is not None:
+            o.append(f'<path d="M{x(pub):.1f} {y - 7} l7 7 l-7 7 l-7 -7 z" fill="none" stroke="{SERIES[1]}" stroke-width="2">'
+                     f'<title>{name}, MSQ\'s tables: {fmt(pub, "min")}</title></path>')
+        if v is not None:
+            if e:
+                o.append(f'<line x1="{x(v - e):.1f}" y1="{y}" x2="{x(v + e):.1f}" y2="{y}" class="whisk" stroke="{c}"/>')
+            o.append(f'<circle cx="{x(v):.1f}" cy="{y}" r="6" fill="{c}" stroke="{c}" stroke-width="2">'
+                     f'<title>{name}, measured: {fmt(v, "min")}' + (f' ± {e:.1f}' if e else '') + f' ({n} tides)</title></circle>')
+    o.append("</svg>")
+    return "".join(o)
+
+
+PICTURES = {"timing": svg_timing, "range": svg_range, "gap": svg_gap}
+
+
 # ---- page -----------------------------------------------------------------------------
 
 BADGE = {"holds": ("Figures still hold", "b-ok"), "waiting": ("Waiting for data", "b-grey"),
-         "review": ("Figures have changed – review", "b-warn")}
+         "review": ("Figures have changed – review", "b-warn"), "withdrawn": ("Withdrawn", "b-grey")}
 
 
 def render_finding(f, data):
@@ -350,20 +423,29 @@ def render_finding(f, data):
                     f"<td class=n><span{cls}>{fmt(v, unit)}</span></td><td class=n>{nt}</td>"
                     f"<td class=r>{E(rule_text(g))}</td></tr>")
     state = finding_state(states) if states else "holds"
+    if f.get("withdrawn"):          # kept as written, no longer judged
+        state = "withdrawn"
     label, bcls = BADGE[state]
+    if state == "withdrawn":
+        label += f' {datetime.strptime(f["withdrawn"], "%Y-%m-%d"):%-d %b %Y}'
     if state == "waiting":
         w = [(g, data.figure(g)[1]) for g in f["figures"] if "holds" in g and judge(g, *data.figure(g)) == "waiting"]
         label += f" ({min(n for _, n in w)} of {max(g.get('min_n', 1) for g, _ in w)} tides)"
     pic = f["picture"]
-    draw = svg_timing if pic["type"] == "timing" else svg_range
-    svg = draw(pic, data) + draw(pic, data, narrow=True)
+    draw = PICTURES[pic["type"]]
+    # A withdrawn finding's words are frozen; a picture of today's figures beside them
+    # would contradict them, so it is not drawn (the figures table stays in the detail).
+    svg = "" if state == "withdrawn" else draw(pic, data) + draw(pic, data, narrow=True)
     body = "".join(f"<p>{E(p)}</p>" for p in (f["body"] if isinstance(f["body"], list) else [f["body"]]))
-    o = [f'<article class="finding k-{f["kind"]}" id="{E(f["id"])}">',
+    o = [f'<article class="finding k-{f["kind"]}{" withdrawn" if state == "withdrawn" else ""}" id="{E(f["id"])}">',
          f'<div class="meta"><span class="kind">{f["id"]} · {KINDS[f["kind"]]}</span>'
          f'<span class="badge {bcls}">{E(label)}</span>'
          f'<span class="date">written {datetime.strptime(f["written"], "%Y-%m-%d"):%-d %b %Y}</span></div>',
-         f'<h2>{E(f["headline"])}</h2>', body, f'<figure>{svg}'
-         + (f'<figcaption>{E(pic["caption"])}</figcaption>' if pic.get("caption") else "") + "</figure>"]
+         f'<h2>{E(f["headline"])}</h2>',
+         (f'<p class="wd"><b>Withdrawn {datetime.strptime(f["withdrawn"], "%Y-%m-%d"):%-d %b %Y}.</b> '
+          f'{E(f["withdrawn_note"])}</p>' if f.get("withdrawn") else ""),
+         body, (f'<figure>{svg}'
+         + (f'<figcaption>{E(pic["caption"])}</figcaption>' if pic.get("caption") else "") + "</figure>" if svg else "")]
     if f.get("statement"):
         o.append(f'<p class="stmt"><b>{KINDS[f["kind"]]}:</b> {E(f["statement"])}</p>')
     if f.get("wrong_if"):
@@ -388,7 +470,7 @@ def build(findings_path, csv_dir, template, stamp=False):
         h, state = render_finding(f, data)
         parts.append(h)
         toc.append(f'<li><a href="#{E(f["id"])}">{f["id"]}</a> <span class="tk k-{f["kind"]}">{KINDS[f["kind"]]}</span> '
-                   f'{E(f["headline"])}{" <b class=rv>(review)</b>" if state == "review" else ""}</li>')
+                   f'{E(f["headline"])}{" <b class=rv>(review)</b>" if state == "review" else " <b class=wdn>(withdrawn)</b>" if state == "withdrawn" else ""}</li>')
     html_text = Path(template).read_text(encoding="utf-8")
     period = ""
     bar = data.summary["mp"].get(BAR)

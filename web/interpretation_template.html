@@ -41,6 +41,9 @@
   .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; }
   .b-ok { color:var(--ok); background:var(--ok-bg); } .b-warn { color:var(--warn); background:var(--warn-bg); }
   .b-grey { color:var(--grey); background:var(--grey-bg); }
+  .wd { padding:8px 12px; border-left:3px solid var(--grey); background:var(--grey-bg); }
+  .finding.withdrawn h2, .finding.withdrawn > p:not(.wd) { color:var(--grey); }
+  .wdn { color:var(--grey); font-weight:600; }
   b.rv { color:var(--warn); }
   figure { margin:10px 0; }
   figcaption { font-size:12px; color:var(--muted); }
@@ -86,7 +89,7 @@
 <main>
   <section class="box">
     <h2>How to read this page</h2>
-    <p>Each finding is dated and kept as it was written. Its figures are worked out again every night from the <a href="compare.html">Comparisons</a> page, and shown both as when written and as now. If a figure stops meeting its finding's rule, the finding is marked <span class="badge b-warn">Figures have changed – review</span>, and is looked at again; its words are changed only by a new, dated edit.</p>
+    <p>Each finding is dated and kept as it was written. Its figures are worked out again every night from the <a href="compare.html">Comparisons</a> page, and shown both as when written and as now. If a figure stops meeting its finding's rule, the finding is marked <span class="badge b-warn">Figures have changed – review</span>, and is looked at again; its words are changed only by a new, dated edit. A finding that turns out to rest on a flawed test is marked <span class="badge b-grey">Withdrawn</span> with a dated note saying why; it stays on the page as it was written.</p>
     <p><span class="tk k-conclusion">Conclusion</span> seen at two or more neighbouring gauges, from 20 or more tides each, and not resting on figures fitted to the same tides. <span class="tk k-hypothesis">Hypothesis</span> what we think explains a pattern, with what would show it wrong written down first. <span class="tk k-open">Open question</span> a pattern with no explanation yet.</p>
     <ol class="toc"><!--__TOC__--></ol>
   </section>

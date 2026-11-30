@@ -159,7 +159,7 @@ class FindingsFile(unittest.TestCase):
         self.assertTrue(fs)
         for f in fs:
             for g in f["figures"]:
-                if g["stat"] != "new_hw_dt":   # new tides have no value when written
+                if "since" not in g:   # figures on new tides have no value when written
                     self.assertIn("then", g, f"{f['id']}: {g['label']} has no 'then'")
 
 
@@ -189,6 +189,89 @@ class Page(unittest.TestCase):
             page = bi.build(fp, d, ROOT / "web" / "interpretation_template.html")
         self.assertIn("Figures have changed – review", page)
         self.assertIn("(review)", page)
+
+
+FREE_SUMMARY_COLS = ["gauge", "short", "chainage_km", "pub_hw_lag_min", "pub_lw_lag_min", "n_hw", "hw_delay_min",
+                     "hw_delay_sd", "n_lw", "lw_delay_min", "lw_delay_sd", "gap_min", "gap_2se_min", "pub_gap_min"]
+FREE_EVENT_COLS = ["gauge", "kind", "bar_time", "meas_time", "delay_min", "pub_lag_min"]
+
+
+def free_fixture(d):
+    """F8's files: G1 with low water 2 min quicker before 1 Dec and 8 min slower after."""
+    ev = []
+    for day, gap in [("2026-11-20", -2), ("2026-11-21", -2), ("2026-12-02", 8), ("2026-12-03", 8)]:
+        ev.append({"gauge": "G1", "kind": "HW", "bar_time": "", "meas_time": f"{day} 10:00", "delay_min": 30, "pub_lag_min": 30})
+        ev.append({"gauge": "G1", "kind": "LW", "bar_time": "", "meas_time": f"{day} 16:00", "delay_min": 30 + gap, "pub_lag_min": 45})
+    write_csv(Path(d) / "events_free.csv", FREE_EVENT_COLS, ev)
+    write_csv(Path(d) / "summary_free.csv", FREE_SUMMARY_COLS, [
+        {"gauge": "G1", "short": "Gauge one", "chainage_km": 20, "pub_hw_lag_min": 30, "pub_lw_lag_min": 45, "n_hw": 4,
+         "hw_delay_min": 30, "hw_delay_sd": 0, "n_lw": 4, "lw_delay_min": 33, "lw_delay_sd": 5.8, "gap_min": 3,
+         "gap_2se_min": 5.8, "pub_gap_min": 15}])
+
+
+GAP_FINDING = FINDING.replace('type = "timing"', 'type = "gap"').replace(
+    'stat = "hw_dt"', 'stat = "free_gap"\nsince = "2026-12-01"').replace('pair = "mp"\ngauge = "G1"', 'pair = "free"\ngauge = "G1"').replace(
+    'holds = "<= 0"', 'holds = "abs<= 5"').replace("min_n = 20", "min_n = 2")
+
+
+class Free(unittest.TestCase):
+    def test_free_gap_all_and_since(self):
+        with tempfile.TemporaryDirectory() as d:
+            fixture(d)
+            free_fixture(d)
+            data = bi.Data(d)
+            self.assertEqual(data.stat("free", "G1", "free_gap"), (3.0, 4))
+            self.assertEqual(data.stat("free", "G1", "free_gap", "2026-12-01"), (8.0, 2))
+
+    def test_older_folders_without_free_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = fixture(d)
+            self.assertEqual(data.stat("free", "G1", "free_gap"), (None, 0))
+
+    def test_free_gap_only_with_pair_free(self):
+        bad = FINDING.replace('stat = "hw_dt"', 'stat = "free_gap"')
+        with tempfile.TemporaryDirectory() as d:
+            fp = Path(d) / "f.toml"
+            fp.write_text(bad, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bi.load_findings(fp)
+
+    def test_gap_picture_and_rule(self):
+        with tempfile.TemporaryDirectory() as d:
+            fixture(d)
+            free_fixture(d)
+            fp = Path(d) / "f.toml"
+            fp.write_text(GAP_FINDING, encoding="utf-8")
+            page = bi.build(fp, d, ROOT / "web" / "interpretation_template.html")
+        self.assertIn("Figures have changed – review", page)       # 8 min after 1 Dec
+        self.assertIn("Gauge one, MSQ's tables: +15.0 min", page)
+        self.assertEqual(page.count('class="pic wide"'), 1)
+
+
+class Withdrawn(unittest.TestCase):
+    def test_withdrawn_kept_and_not_judged(self):
+        text = FINDING.replace('written = "2026-11-30"', 'written = "2026-11-30"\nwithdrawn = "2026-12-01"\n'
+                               'withdrawn_note = "Its test <was> flawed."').replace('holds = "<= 0"', 'holds = "<= -3"').replace(
+                               "min_n = 20", "min_n = 5")
+        with tempfile.TemporaryDirectory() as d:
+            fixture(d)
+            fp = Path(d) / "f.toml"
+            fp.write_text(text, encoding="utf-8")
+            page = bi.build(fp, d, ROOT / "web" / "interpretation_template.html")
+        self.assertIn("Withdrawn 1 Dec 2026.</b> Its test &lt;was&gt; flawed.", page)
+        self.assertIn("(withdrawn)", page)
+        self.assertIn("A test &lt;finding&gt;", page)               # kept as written
+        self.assertNotIn("(review)", page)
+        self.assertIn('class="finding k-hypothesis withdrawn"', page)
+        self.assertNotIn('class="pic wide"', page)                 # no picture of today's figures
+
+    def test_withdrawn_needs_a_note(self):
+        text = FINDING.replace('written = "2026-11-30"', 'written = "2026-11-30"\nwithdrawn = "2026-12-01"')
+        with tempfile.TemporaryDirectory() as d:
+            fp = Path(d) / "f.toml"
+            fp.write_text(text, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bi.load_findings(fp)
 
 
 class LinkBars(unittest.TestCase):

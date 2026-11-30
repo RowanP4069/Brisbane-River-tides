@@ -61,5 +61,39 @@ class Lags(unittest.TestCase):
             rt.bar_times(np.array([30000.0]), [0.0], [600.0], self.sec, self.turns[2])
 
 
+class Chord(unittest.TestCase):
+    """compare_gauges.chord_turn (F8): model-free high and low water times."""
+
+    def setUp(self):
+        import compare_gauges
+        self.cg = compare_gauges
+
+    def test_symmetric_peak_fixed_interval(self):
+        x = np.arange(0, 300, 5.0)
+        v = 2.0 - 0.0002 * (x - 151.0) ** 2
+        # The level is set from the highest reading, not the true peak: within 0.05 min here.
+        self.assertAlmostEqual(self.cg.chord_turn(x, v, 150, "HW"), 151.0, delta=0.05)
+
+    def test_on_change_readings_both_sides_alike(self):
+        # Report-on-change at 5 cm: each reading when the rounded level changes, at 5-min slots.
+        t = np.arange(0, 400, 5.0)
+        h = 1.0 + 1.0 * np.cos((t - 200.0) / 120.0)
+        q = np.round(h / 0.05) * 0.05
+        keep = np.r_[True, q[1:] != q[:-1]]
+        got = self.cg.chord_turn(t[keep], q[keep], 200, "HW", on_change=True)
+        self.assertLess(abs(got - 200.0), 5.0)
+        low = 1.0 - 1.0 * np.cos((t - 200.0) / 120.0)
+        ql = np.round(low / 0.05) * 0.05
+        keep = np.r_[True, ql[1:] != ql[:-1]]
+        got_lw = self.cg.chord_turn(t[keep], ql[keep], 200, "LW", on_change=True)
+        self.assertAlmostEqual(got, got_lw, places=6)            # same bias at HW and LW
+
+    def test_edge_and_floor(self):
+        x = np.arange(0, 300, 5.0)
+        self.assertIsNone(self.cg.chord_turn(x, x * 0.01, 150, "HW"))     # still rising: no turn
+        v = np.maximum(0.3, 1.0 - 0.0001 * (300 - (x - 150) ** 2 / 10))
+        self.assertIsNone(self.cg.chord_turn(x, np.minimum(v, 1.0), 150, "LW", floor=0.3))
+
+
 if __name__ == "__main__":
     unittest.main()

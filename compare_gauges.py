@@ -67,6 +67,8 @@ Writes (output/ is not committed):
   output/compare/events_guess.csv
   output/compare/summary_gp.csv      guess - predicted (gauges where they differ)
   output/compare/events_gp.csv
+  output/compare/summary_free.csv    high and low water timed from the readings alone,
+  output/compare/events_free.csv     after the Bar's measured turns (finding F8; chord_turn)
 
 Usage:
   git fetch origin gauge-data          # get the latest readings first
@@ -90,7 +92,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, _bracket, add_corrections, apply_guess_lag_ratio,
+from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, _bracket, add_corrections, apply_guess_lag_ratio, bar_turns,
                          apply_guess_lags, apply_guess_ratios, guess_lag_table, guess_ratio_table, heights,
                          lat_in_ahd, load_bars, load_guesses, load_stations, range_payload, to_json, write_html)
 import rivers
@@ -116,6 +118,17 @@ FLOOR_MIN_TIMES = 2  # ...ending at the same level, this many times, means a flo
 FLOOR_MARGIN_M = 0.05  # readings within this of the floor are left out
 
 GP_STEP_MIN = 5      # guesses vs predicted: heights compared every this many minutes
+
+# Model-free timing (finding F8, 2026-11-30): each high and low water timed from the
+# readings alone, as the midpoint of the two times the level passes CHORD_M short of
+# the extreme (chord_turn). The model only says where to look (within CHORD_WIN_MIN of
+# the Bar's measured turn plus MSQ's lag). Tested on made-up data (5 cm and 2 cm steps,
+# 5-minute slots): no HW-LW gap where there is none (-0.3 to -0.2 min), 1.4 to 1.8 min
+# for a 1.5 min gap, about 85% of a 20 min gap; every time about 2.5 min late from the
+# reporting slots, the same at high and low water.
+CHORD_M = 0.10
+CHORD_WIN_MIN = 150
+CHORD_GAP_MAX_MIN = 60   # the two readings either side of a crossing at most this apart
 
 REF = pd.Timestamp("2026-01-01")    # times become minutes since this, for the fits
 
@@ -404,6 +417,101 @@ def match_events(gid, grid_x, grid_h, mx, mh, offset, lowest=-np.inf):
 
 
 # --- Analysis ----------------------------------------------------------------------
+
+def chord_crossing(x, v, i0, step, level, kind, on_change):
+    """Walk from index i0 by step (+1 or -1) to the first reading beyond level (below it
+    for HW, above for LW): the time the level was passed, or None.
+
+    on_change (council gauges, which report only when the level enters a new step): a
+    reading's time is when its step was entered, so the crossing is the inside reading's
+    time on the way in (step -1) and the outside reading's time on the way out (step +1),
+    the same true level both times. Otherwise (fixed-interval readings: the Bar, BoM):
+    linear between the two readings."""
+    i = i0
+    while 0 <= i + step < len(v):
+        j = i + step
+        if (v[j] < level) if kind == "HW" else (v[j] > level):
+            if abs(x[j] - x[i]) > CHORD_GAP_MAX_MIN:
+                return None
+            if on_change:
+                return x[i] if step < 0 else x[j]
+            return x[i] + (level - v[i]) * (x[j] - x[i]) / (v[j] - v[i])
+        i = j
+    return None
+
+
+def chord_turn(x, v, centre, kind, on_change=False, floor=None, d=CHORD_M):
+    """Time (minutes) of the high or low water near centre, from readings (x minutes, v m)
+    alone: the midpoint of the two times the level passes d short of the extreme
+    reading (equal extreme readings: from the first and last of them). None if the
+    extreme is at the window's edge or at a floor, or a side has no crossing."""
+    w = np.flatnonzero(np.abs(x - centre) <= CHORD_WIN_MIN)
+    if len(w) < 6:
+        return None
+    xs, vs = x[w], v[w]
+    ext = vs.max() if kind == "HW" else vs.min()
+    same = np.flatnonzero(vs == ext)
+    if same[0] == 0 or same[-1] == len(vs) - 1:
+        return None
+    if floor is not None and kind == "LW" and ext <= floor + FLOOR_MARGIN_M:
+        return None
+    level = ext - d if kind == "HW" else ext + d
+    a = chord_crossing(xs, vs, int(same[0]), -1, level, kind, on_change)
+    b = chord_crossing(xs, vs, int(same[-1]), +1, level, kind, on_change)
+    return None if a is None or b is None else (a + b) / 2
+
+
+def free_timing(meta, readings, bar_1min, bar, floors):
+    """Model-free delays after the Bar (F8): (summary, events) DataFrames.
+
+    The Bar's measured turns (chord_turn on its 1-minute readings, near each predicted
+    turn), then each gauge's, near the Bar's plus MSQ's HW or LW lag; delay = gauge time
+    minus the Bar's. Gauges without MSQ lags (above Kholo Creek) are left out. A floor
+    hides low waters as in analyse()."""
+    b = bar_1min.sort_values("time")
+    bx, bv = minutes(b.time), b.value_m.to_numpy(float)
+    tt, _, hw = bar_turns(bar)
+    keep = (tt >= b.time.min()) & (tt <= b.time.max())
+    turns = []
+    for t, k in zip(minutes(tt[keep]), hw[keep]):
+        m = chord_turn(bx, bv, t, "HW" if k else "LW")
+        if m is not None:
+            turns.append(("HW" if k else "LW", m))
+    rows, evs = [], []
+    for _, g in meta.iterrows():
+        if g.sensor_id == BAR_GAUGE or np.isnan(g.lag_hw_min):
+            continue
+        r = readings[readings.gauge == g.sensor_id].sort_values("time")
+        if len(r) < 50:
+            continue
+        x, v = minutes(r.time), r.value_m.to_numpy(float)
+        floor = floors.get(g.sensor_id)
+        if floor is not None:
+            ok = v > floor + FLOOR_MARGIN_M
+            x, v = x[ok], v[ok]
+        d = {"HW": [], "LW": []}
+        for kind, bt in turns:
+            lag = g.lag_hw_min if kind == "HW" else g.lag_lw_min
+            m = chord_turn(x, v, bt + lag, kind, on_change=g.datum == "AHD", floor=floor)
+            if m is not None:
+                d[kind].append(m - bt)
+                evs.append({"gauge": g.sensor_id, "kind": kind, "bar_time": bt, "meas_time": m,
+                            "delay_min": round(m - bt, 2), "pub_lag_min": lag})
+        h, l = np.array(d["HW"]), np.array(d["LW"])
+        sd = lambda a: float(a.std(ddof=1)) if len(a) > 1 else np.nan
+        gap = float(l.mean() - h.mean()) if len(h) and len(l) else np.nan
+        se = np.sqrt(sd(h) ** 2 / len(h) + sd(l) ** 2 / len(l)) if len(h) > 1 and len(l) > 1 else np.nan
+        rows.append({"gauge": g.sensor_id, "short": g.short, "chainage_km": g.chainage_km,
+                     "pub_hw_lag_min": g.lag_hw_min, "pub_lw_lag_min": g.lag_lw_min,
+                     "n_hw": len(h), "hw_delay_min": h.mean() if len(h) else np.nan, "hw_delay_sd": sd(h),
+                     "n_lw": len(l), "lw_delay_min": l.mean() if len(l) else np.nan, "lw_delay_sd": sd(l),
+                     "gap_min": gap, "gap_2se_min": 2 * se, "pub_gap_min": g.lag_lw_min - g.lag_hw_min})
+    ev = pd.DataFrame(evs)
+    for col in ["bar_time", "meas_time"]:
+        if not ev.empty:
+            ev[col] = REF + pd.to_timedelta(ev[col], unit="min")
+    return pd.DataFrame(rows), ev
+
 
 def find_floor(mx, mh):
     """The level a gauge can't read below, if it seems to have one, else None.
@@ -704,6 +812,7 @@ def main():
     meta, pred, guess = gauge_list(st, guesses)
 
     bar_readings = read_branch(args.ref, "msq_bar")
+    bar_1min = bar_readings.dropna(subset=["value_m"])      # all of it, for free_timing
     # The Bar reads every minute; every 5th minute is plenty for the fits and the page,
     # and matches the council gauges' 5-minute slots.
     bar_readings = bar_readings[bar_readings.time.dt.minute % 5 == 0]
@@ -711,8 +820,10 @@ def main():
                           bom_readings(args.ref)])
     if args.since:
         readings = readings[readings.time >= pd.Timestamp(args.since)]
+        bar_1min = bar_1min[bar_1min.time >= pd.Timestamp(args.since)]
     if args.until:
         readings = readings[readings.time < pd.Timestamp(args.until) + pd.Timedelta(days=1)]
+        bar_1min = bar_1min[bar_1min.time < pd.Timestamp(args.until) + pd.Timedelta(days=1)]
     # Keep readings the predictions cover, with a day's margin for the largest lag.
     readings = readings[(readings.time >= bar.index[0] + pd.Timedelta(days=1)) &
                         (readings.time <= bar.index[-1] - pd.Timedelta(days=1))]
@@ -725,6 +836,7 @@ def main():
     summaries = {k: [] for k in PAIRS}
     events = {k: [] for k in PAIRS}
     page = []
+    floors = {}
     for i, g in meta.iterrows():
         if (readings.gauge == g.sensor_id).sum() < 50:
             print(f"{g.short}: too few readings, skipped")
@@ -746,6 +858,7 @@ def main():
             s, ev, fits["gp"] = analyse_gp(g, p_m, g_m, bar, bar_msl, day_a, day_b)
             summaries["gp"].append(s)
             events["gp"].append(ev)
+        floors[g.sensor_id] = floor
         r = readings[readings.gauge == g.sensor_id]
         page.append(page_gauge(g, p_m if has_pred else None, g_m, pd.DatetimeIndex(r.time),
                                r.value_m.values, floor, step, fits))
@@ -758,6 +871,14 @@ def main():
 
     out = Path(args.csv_dir)
     out.mkdir(parents=True, exist_ok=True)
+    # F8: high and low water timed from the readings alone (not on the page).
+    free, free_ev = free_timing(meta, readings, bar_1min, bar, floors)
+    free.to_csv(out / "summary_free.csv", index=False, float_format="%.3f")
+    free_ev.to_csv(out / "events_free.csv", index=False, float_format="%.3f", date_format="%Y-%m-%d %H:%M")
+    print("\n=== timed from the readings alone (F8): delay after the Bar's measured turn, min ===")
+    for r in free.itertuples():
+        print(f"{r.short:18} HW {fmt(r.hw_delay_min, '6.1f')} ({r.n_hw:2d})  LW {fmt(r.lw_delay_min, '6.1f')} ({r.n_lw:2d})"
+              f"  gap {fmt(r.gap_min, '+5.1f')} ± {fmt(r.gap_2se_min, '3.1f')}  MSQ gap {r.pub_gap_min:+5.1f}")
     for k, suffix in [("mp", ""), ("mg", "_guess"), ("gp", "_gp")]:
         summary[k].to_csv(out / f"summary{suffix}.csv", index=False, float_format="%.3f")
         e = [x for x in events[k] if not x.empty]

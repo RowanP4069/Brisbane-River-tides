@@ -105,6 +105,8 @@ then = 1.3
 id = "F2"
 kind = "hypothesis"
 written = "2026-11-30"
+withdrawn = "2026-11-30"
+withdrawn_note = "Its test measured the delays by fitting the model's own curve to the readings, and that measure moves with the model. When the Predictions page took MSQ's separate high- and low-water delays (roadmap item 4, 30 Nov), the same tides put St Lucia's low-water delay about 4 minutes longer than its high-water delay instead of 1.2 shorter, failing the test with no new data. The claim is restated as F8, timed from the readings alone. The words below are as written on 30 Nov; 'one delay per place' describes the Predictions page before item 4."
 headline = "Low water comes earlier than published in the lower river; high water is close"
 body = [
   "At the City Gauge and the Port Office, low water comes on average 4 to 5 minutes before the time on the Predictions page, and high water about 1 minute before (46 to 48 tides each). Hawthorne and Breakfast Creek show low water about 6 minutes early, from fewer tides (10 to 12). At the Bar itself both come 2 to 3 minutes late.",
@@ -423,4 +425,74 @@ stat = "hw_dt"
 relative_to_bar = true
 then = -3.0
 holds = "<= -1.5"
+min_n = 20
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F8"
+kind = "hypothesis"
+written = "2026-11-30"
+headline = "Low water travels up to Oxley Creek as fast as high water; MSQ's tables have it slower"
+body = [
+  "Timed from the readings alone, the low-water delay after the Bar at the City Gauge, the Port Office, St Lucia and Oxley Creek is 0.3 to 2.5 minutes shorter than the high-water delay (43 to 45 tides each). MSQ's tables give low water 1.4 to 21.3 minutes longer: 15 minutes at St Lucia and 21 minutes at Oxley Creek.",
+  "Higher up, Goodna shows low water about 13 minutes later than high water (18 to 19 tides), more than MSQ's 7.4.",
+]
+statement = "From the Bar to Oxley Creek, the low-water delay is within a few minutes of the high-water delay."
+wrong_if = "over 20 or more new tides from 1 Dec 2026, timed from the readings alone, the low-water delay at St Lucia or Oxley Creek differs from the high-water delay by more than 5 minutes either way."
+detail = [
+  "How it is timed: the level is taken 10 cm short of each high or low water, and the turn is the midpoint between the two times the readings pass that level, on the way up and on the way down. The Bar's turns are timed the same way from its own readings, and each delay is from the Bar's measured turn. The model only says where to look. A gauge that dries out at low water (Jindalee, Moggill) can't be timed there.",
+  "Tested on made-up data before use: it shows no gap where there is none, nearly all of a 1.5-minute gap, and about 85% of a 20-minute gap. Every time comes out about 2.5 minutes late because the council gauges report in 5-minute slots, but that is the same at high and low water, so the gap is not affected. A wider level (15 cm) gives the same picture within about 2 minutes.",
+  "This replaces F2, whose measure moved with the model it was fitted against.",
+]
+links = ['Roadmap item 4. F2 (withdrawn) above.']
+[finding.picture]
+type = "gap"
+gauges = ["E1594", "E1857", "E6749", "E1855", "E1856", "E1588", "540670"]
+caption = "Low-water delay minus high-water delay at each gauge, timed from the readings alone (with its 95% interval), beside MSQ's tables. Hover or tap a mark for the number of tides."
+alt = "Dot chart: measured low-water delay within about 6 minutes of the high-water delay from Breakfast Creek to Oxley Creek, against MSQ's 15 and 21 minutes at St Lucia and Oxley Creek; Goodna about 12 minutes."
+[[finding.figures]]
+label = "City Gauge, low-water delay minus high-water delay"
+pair = "free"
+gauge = "E6749"
+stat = "free_gap"
+then = -2.4
+[[finding.figures]]
+label = "Port Office, low-water delay minus high-water delay"
+pair = "free"
+gauge = "E1855"
+stat = "free_gap"
+then = -1.4
+[[finding.figures]]
+label = "St Lucia, low-water delay minus high-water delay"
+pair = "free"
+gauge = "E1856"
+stat = "free_gap"
+then = -0.3
+[[finding.figures]]
+label = "Oxley Creek, low-water delay minus high-water delay"
+pair = "free"
+gauge = "E1588"
+stat = "free_gap"
+then = -2.5
+[[finding.figures]]
+label = "Goodna, low-water delay minus high-water delay"
+pair = "free"
+gauge = "540670"
+stat = "free_gap"
+then = 13.0
+[[finding.figures]]
+label = "St Lucia, new tides from 1 Dec"
+pair = "free"
+gauge = "E1856"
+stat = "free_gap"
+since = "2026-12-01"
+holds = "abs<= 5"
+min_n = 20
+[[finding.figures]]
+label = "Oxley Creek, new tides from 1 Dec"
+pair = "free"
+gauge = "E1588"
+stat = "free_gap"
+since = "2026-12-01"
+holds = "abs<= 5"
 min_n = 20
