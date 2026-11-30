@@ -68,7 +68,8 @@ None of them are tests of H1.
 
 Note: the predictions model shifts the whole Kholo curve by the mean lag (160 min), not
 the high-water lag (150 min). H1 uses MSQ's high-water lag because it is about high water
-only.
+only. (Added 2026-11-30: since roadmap item 4 the predictions model uses MSQ's high-water lag at
+high water and its low-water lag at low water, so at Kholo high water now comes at 150 min.)
 
 ### How to test it
 

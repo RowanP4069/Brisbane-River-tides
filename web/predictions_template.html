@@ -1017,9 +1017,11 @@ function renderGuessList() {
 const DELTA_HEAD = () => [
   ["Place", "MSQ stations, the gauges where a guess was fitted, and features above Kholo Creek, from the mouth "
     + "upstream. km is the distance along the river from the Brisbane Bar gauge."],
-  ["Tide arrives: guess − MSQ (min)", "Minutes later (+) or earlier (−) that the guess has the tide arriving, "
-    + "against MSQ's published lag after the Bar (the mean of high and low water). Above Kholo Creek MSQ "
-    + "publishes no lag, so the guessed lag itself is shown."],
+  ["High water arrives: guess − MSQ (min)", "Minutes later (+) or earlier (−) that the guess has high water "
+    + "arriving, against MSQ's published high-water lag after the Bar. Above Kholo Creek MSQ publishes no lag, "
+    + "so the guessed lag itself is shown."],
+  ["Low water arrives: guess − MSQ (min)", "The same for low water, against MSQ's low-water lag. Above Kholo "
+    + "Creek: the guessed high-water lag plus G-split."],
   ["Spring tide size: guess − MSQ (cm)", `How much bigger (+) or smaller (−) the guess has the range from low to `
     + `high water on a spring tide (Bar range ${SB.bar_ranges.spring} m), against MSQ's. Above Kholo Creek the `
     + `guessed range itself is shown.`],
@@ -1031,8 +1033,9 @@ const DELTA_HEAD = () => [
     + "separately where both were fitted here). Blank where every value is interpolated, extended, held or MSQ's."],
   ["Guesses used", "The rows of data/guesses.csv behind this place's values. Hover over or tap one for where it comes from."],
 ];
-const DELTA_NAME = { lag: "Tide arrives (lag after the Bar)", spring: "Spring tide size (range)", neap: "Neap tide size (range)" };
-const DELTA_UNIT = { lag: "min", spring: "cm", neap: "cm" };
+const DELTA_NAME = { lag_hw: "High water arrives (lag after the Bar)", lag_lw: "Low water arrives (lag after the Bar)",
+  spring: "Spring tide size (range)", neap: "Neap tide size (range)" };
+const DELTA_UNIT = { lag_hw: "min", lag_lw: "min", spring: "cm", neap: "cm" };
 const signed = v => Math.abs(v) < 0.05 ? "0.0" : (v > 0 ? "+" : "−") + Math.abs(v).toFixed(1);
 const tipAttr = t => ` data-tip="${esc(t)}" title="${esc(t)}"`;
 
@@ -1067,6 +1070,10 @@ function deltaCell(c, k, row) {
   } else if (c.how === "held") {
     txt += " <small>held</small>";
     tip += " Held at MSQ's Kholo Creek figure, not fitted, so there is no ±.";
+  } else if (c.how === "split") {
+    txt += " <small>HW + split</small>";
+    tip += " The guessed high-water lag plus G-split (MSQ's Kholo Creek low-water lag minus its high-water lag, "
+      + "carried up: no low waters are measured above Kholo), so there is no ±.";
   }
   if (c.p == null) txt += " <small>no MSQ figure</small>";
   return `<td${tipAttr(tip)}>${txt}</td>`;
@@ -1080,9 +1087,9 @@ function renderDeltaTable() {
     + "survey marks either side (a guess)", "G-datum": "G-datum: Kholo Creek's survey mark, held above Kholo" };
   const same = k => `<td${tipAttr(`${DELTA_NAME[k]}: no guess here; MSQ's figure stands.`)}>—</td>`;
   for (const r of rows) {
-    const fits = [["lag", r.lag], ["range", r.spring]].filter(([, c]) => c && c.how === "anchor");
+    const fits = [["lag", r.lag_hw], ["range", r.spring]].filter(([, c]) => c && c.how === "anchor");
     html.push(`<tr><td>${esc(r.place)} <small>km ${fmtKm(r.km)}</small></td>`
-      + ["lag", "spring", "neap"].map(k => r[k] ? deltaCell(r[k], k, r) : same(k)).join("")
+      + ["lag_hw", "lag_lw", "spring", "neap"].map(k => r[k] ? deltaCell(r[k], k, r) : same(k)).join("")
       + `<td${tipAttr(`LAT here is ${r.ahd.v.toFixed(3)} m AHD: ${AHD_TIP[r.ahd.src]}.`)}>`
       + `${r.ahd.v.toFixed(3)} <small>${esc(r.ahd.src)}</small></td>`
       + `<td>${fits.length > 1 ? fits.map(([w, c]) => `${c.n} <small>${w}</small>`).join(", ") : fits.length ? fits[0][1].n : ""}</td>`

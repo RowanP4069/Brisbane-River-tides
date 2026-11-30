@@ -600,7 +600,7 @@ def load_guesses(path):
     fit = g.status.isin(["fitted", "extrapolated"])
     if g.loc[fit, ["n", "pm", "sd"]].isna().any().any() or g.loc[~fit, ["n", "pm", "sd"]].notna().any().any():
         raise SystemExit(f"{path}: n, pm and sd are filled in for fitted and extrapolated guesses only")
-    for need in ["G-lag", "G-ratio-spring", "G-ratio-neap", "G-datum"]:
+    for need in ["G-lag", "G-split", "G-ratio-spring", "G-ratio-neap", "G-datum"]:
         if need not in set(g.id):
             raise SystemExit(f"{path}: no row for {need}")
     if g.id.duplicated().any():
@@ -609,10 +609,11 @@ def load_guesses(path):
 
 
 def lag_above_kholo(guesses, km, from_km):
-    """Guessed lag at km above from_km (Kholo Creek), roadmap item 27: G-lag at Kholo,
+    """Guessed HIGH-WATER lag at km above from_km (Kholo Creek), roadmap item 27: G-lag at Kholo
+    (MSQ's Kholo high-water lag since item 4; the low-water lag is this plus G-split),
     then the G-lag-<place> rows above Kholo (e.g. G-lag-colleges-crossing), linear in km
     between them and carried on beyond the last one at the same rate as the last stretch
-    (Rowan's choice, 2026-11-29; about 177 min at the weir ruin). Shared by the Guesswork
+    (Rowan's choice, 2026-11-29; about 182 min at the weir ruin since item 4). Shared by the Guesswork
     page and compare_gauges.py (the guess model at Colleges Crossing, item 30)."""
     rows = guesses[guesses.id.str.startswith("G-lag-")]
     rows = rows[rows.km.astype(float) > from_km + 1e-9].sort_values("km")
@@ -634,10 +635,13 @@ def apply_guess_lag_ratio(pts, guesses, from_km):
     are on Kholo Creek's LAT. ratio (shown on the page) is the mean of the two."""
     above = pts.chainage_km > from_km + 1e-9
     rs, rn = (float(guesses.loc[f"G-ratio-{k}", "value"]) for k in ("spring", "neap"))
-    lag = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
-    # One guessed lag for high and low water above Kholo (item 4: no measured split).
-    for col in ("lag_min", "lag_hw_min", "lag_lw_min"):
-        pts.loc[above, col] = lag
+    hw = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
+    # Item 4 (Rowan, 30 Nov): the high-water lag rises from MSQ's at Kholo to the one
+    # fitted at Colleges Crossing; low water keeps MSQ's Kholo difference (G-split), as
+    # there are no low waters measured above Kholo.
+    lw = hw + float(guesses.loc["G-split", "value"])
+    pts.loc[above, "lag_hw_min"], pts.loc[above, "lag_lw_min"] = hw, lw
+    pts.loc[above, "lag_min"] = (hw + lw) / 2
     pts.loc[above, "ratio_spring"], pts.loc[above, "ratio_neap"] = rs, rn
     pts.loc[above, "ratio"] = (rs + rn) / 2
     return pts
@@ -854,14 +858,16 @@ def delta_table(guesses, st, from_km):
     apply_guess_lag_ratio, apply_guess_ratios and apply_guess_lags for the guesses), so
     the table can't disagree with the page.
 
-    One row per place, mouth to upstream: lag (if guessed there), spring and neap (if
+    One row per place, mouth to upstream: lag_hw and lag_lw (if guessed there; item 4),
+    spring and neap (if
     its spring or neap ratio is guessed, as tide range in cm at the Bar's spring and
     neap ranges), each None where MSQ's figure stands; used lists the guesses behind the
     row. Each value cell:
     g (guess) and p (MSQ; None above Kholo), and how: 'anchor' (with the guess's id,
     status, n, pm and sd, pm and sd in the cell's unit), 'interpolated' (between
     anchors), 'extended' (beyond the last anchor at the last stretch's rate), 'held'
-    (held at Kholo's figures) or 'same' (MSQ's figure stands).
+    (held at Kholo's figures), 'split' (low water above Kholo: high water plus G-split)
+    or 'same' (MSQ's figure stands).
     """
     lag_t, ratio_t = guess_lag_table(guesses, st), guess_ratio_table(guesses, st)
     kholo = float(st.chainage_km.max())
@@ -913,15 +919,21 @@ def delta_table(guesses, st, from_km):
                 "ahd": {"v": round(float(ahd[i]), 3),
                         "src": "G-datum" if above else
                         ("survey mark" if np.any(np.abs(marks - k) < 1e-6) else "interpolated")}}
-        lg, lp = float(gs.lag_min[i]), float(pub.lag_min[i])
+        # Item 4: high and low water separately (MSQ's two lags against the guesses).
+        lg = {c: float(gs[f"lag_{c}_min"][i]) for c in ("hw", "lw")}
+        lp = {c: float(pub[f"lag_{c}_min"][i]) for c in ("hw", "lw")}
         out = []
-        if above or abs(lg - lp) > 1e-6:
+        if above or max(abs(lg[c] - lp[c]) for c in lg) > 1e-6:
             ids = _bracket(k, up_lag if above else lag_a)
             at = len(ids) == 1 and any(abs(a - k) < 1e-6 for a, _ in (up_lag if above else lag_a))
             how = "anchor" if at else ("extended" if above and k > up_lag[-1][0] else "interpolated")
             if above and len(ids) == 1 and not at:
                 ids = [up_lag[-2][1], ids[0]]           # the last stretch, carried on
-            out.append(dict(used=ids, lag=cell(lg, None if above else lp, how, ids[0] if at else None)))
+            hw = cell(lg["hw"], None if above else lp["hw"], how, ids[0] if at else None)
+            # Above Kholo low water is high water plus G-split; below, the same guessed lag.
+            lw = (cell(lg["lw"], None, "split") if above
+                  else cell(lg["lw"], lp["lw"], how, ids[0] if at else None))
+            out.append(dict(used=ids + (["G-split"] if above else []), lag_hw=hw, lag_lw=lw))
         rg = {c: float(gs[f"ratio_{c}"][i]) for c in ("spring", "neap")}
         rp = {c: float(pub[f"ratio_{c}"][i]) for c in ("spring", "neap")}
         if above or max(abs(rg[c] - rp[c]) for c in rg) > 1e-9:
@@ -941,7 +953,7 @@ def delta_table(guesses, st, from_km):
             ranges = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
             out.append(dict(used=ids, **{
                 c: cell(rg[c], None if above else rp[c], how, aid.get(c), ranges[c] * 100) for c in rg}))
-        row = dict(base, lag=None, spring=None, neap=None, used=[])
+        row = dict(base, lag_hw=None, lag_lw=None, spring=None, neap=None, used=[])
         for o in out:
             row["used"] += o.pop("used")
             row.update(o)
@@ -1046,7 +1058,7 @@ def main():
 
     full = load_bars(args.csv)
     # Trim to the window with a 1-day margin each side, which is ample for the largest
-    # lag (160 min, Kholo). heights() checks the coverage exactly.
+    # lag (175 min, the Bremer's low water). heights() checks the coverage exactly.
     bar = full[start - pd.Timedelta(days=1): frames[-1] + pd.Timedelta(days=1)]
     if bar.empty:
         raise SystemExit(f"No Bar data near the window: the CSV covers "

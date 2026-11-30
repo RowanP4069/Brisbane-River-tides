@@ -242,7 +242,7 @@ def guesses_used(km, guesses, stations):
     kholo = float(stations.chainage_km.max())
     G = guesses[guesses.km.notna()]
     if km > kholo + 1e-9:
-        return ["G-lag"] + [r.id for r in G.itertuples() if r.id.startswith("G-lag-") and float(r.km) > kholo] \
+        return ["G-lag", "G-split"] + [r.id for r in G.itertuples() if r.id.startswith("G-lag-") and float(r.km) > kholo] \
             + ["G-ratio-spring", "G-ratio-neap"]
     ids = []
     rt = guess_ratio_table(guesses, stations)
