@@ -238,6 +238,8 @@ then = 5.9
 id = "F4"
 kind = "open"
 written = "2026-11-30"
+superseded = "2026-11-30"
+superseded_note = "The early high water came from the Predictions page before roadmap item 4 (30 Nov), which used the average of MSQ's high- and low-water delays: MSQ's high-water delay at Moggill is 5 minutes shorter than that average. With it, high water at Moggill comes within 1 minute of published. The wider spread remains: see F11."
 headline = "High water at Moggill comes early and varies more than further down"
 body = [
   "At the Moggill gauge, high water comes on average 5 minutes before the time on the Predictions page (40 tides). From tide to tide it varies by about 8 minutes, against 4 to 6 minutes at the gauges from the Bar to Jindalee.",
@@ -605,3 +607,60 @@ pair = "mp"
 gauge = "540670"
 stat = "hw_dt"
 then = 5.4
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F11"
+kind = "open"
+written = "2026-11-30"
+headline = "High water at Moggill varies more from tide to tide than anywhere below it"
+body = [
+  "At the Moggill gauge, the time of high water against the Predictions page varies by about 8 minutes from tide to tide (41 tides), against 3.5 to 6 minutes at every gauge from the Bar to Jindalee, including the others that report in 5 cm steps. On average it is within 1 minute of published.",
+  "Goodna, 4.5 km downstream, varies by about 3 minutes, but from only 9 tides. The Moggill gauge is dry at low water, so only high water can be checked.",
+]
+statement = "Why high water at Moggill varies more is not known yet."
+detail = [
+  "Spread here is the standard deviation of the tide-by-tide differences: about two tides in three fall within that many minutes of the average.",
+  "This replaces F4, whose early high water came from the old average delay.",
+  "Related: the watch list of high-water anomalies from Goodna to Colleges Crossing (roadmap item 34).",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>. F4 (superseded). Roadmap item 34.']
+[finding.picture]
+type = "timing"
+gauges = ["E1856", "E1588", "E1765", "540670", "E1764"]
+series = [{pair = "mp", kind = "HW", label = "High water"}]
+spread = true
+caption = "Average time of high water against the Predictions page, with the spread from tide to tide."
+alt = "Dot chart: Moggill high water about on time but with a spread of 8 minutes, wider than the gauges below."
+[[finding.figures]]
+label = "Moggill, spread of high water"
+pair = "mp"
+gauge = "E1764"
+stat = "hw_sd"
+then = 8.1
+holds = ">= 6.5"
+min_n = 20
+[[finding.figures]]
+label = "Moggill, high water vs published"
+pair = "mp"
+gauge = "E1764"
+stat = "hw_dt"
+then = -0.7
+[[finding.figures]]
+label = "Oxley Creek, spread of high water"
+pair = "mp"
+gauge = "E1588"
+stat = "hw_sd"
+then = 4.2
+[[finding.figures]]
+label = "Jindalee, spread of high water"
+pair = "mp"
+gauge = "E1765"
+stat = "hw_sd"
+then = 4.4
+[[finding.figures]]
+label = "Goodna, spread of high water"
+pair = "mp"
+gauge = "540670"
+stat = "hw_sd"
+then = 2.8
