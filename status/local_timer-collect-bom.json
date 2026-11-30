@@ -2,21 +2,21 @@
  "version": 1,
  "collector": "local_timer",
  "job": "collect-bom",
- "run_time": "2026-11-30 19:32",
+ "run_time": "2026-11-30 19:47",
  "sources": [
   {
    "source": "bom",
    "fetched": 32,
-   "new_or_changed": 20,
+   "new_or_changed": 19,
    "result": "ok",
-   "newest_reading": "2026-11-30 19:15"
+   "newest_reading": "2026-11-30 19:29"
   },
   {
    "source": "msq_bar",
-   "fetched": 10074,
-   "new_or_changed": 19,
+   "fetched": 10075,
+   "new_or_changed": 11,
    "result": "ok",
-   "newest_reading": "2026-11-30 19:27"
+   "newest_reading": "2026-11-30 19:38"
   }
  ],
  "steps": [
