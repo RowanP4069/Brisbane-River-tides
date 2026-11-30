@@ -46,6 +46,7 @@ STATS = {   # stat: (unit, how it is shown)
     "rms_cm": ("cm", "Typical height difference (RMS), cm"),
     # pair "free" only: from the readings alone, against the Bar's measured times (F8).
     "free_gap": ("min", "Low-water delay minus high-water delay, timed from the readings alone, minutes"),
+    "free_hw_vs_pub": ("min", "High-water delay after the Bar's measured high water minus MSQ's, timed from the readings alone, minutes"),
 }
 OPS = {">=": lambda v, x: v >= x, "<=": lambda v, x: v <= x, ">": lambda v, x: v > x,
        "<": lambda v, x: v < x, "abs<=": lambda v, x: abs(v) <= x, "abs>=": lambda v, x: abs(v) >= x}
@@ -91,6 +92,8 @@ class Data:
             h = [float(e["delay_min"]) for e in evs if e["kind"] == "HW"]
             lw = [float(e["delay_min"]) for e in evs if e["kind"] == "LW"]
             return (statistics.fmean(lw) - statistics.fmean(h) if h and lw else None), min(len(h), len(lw))
+        if stat == "free_hw_vs_pub":
+            return (None, 0) if row is None else (num(row["hw_vs_pub_min"]), int(row["n_hw"] or 0))
         if stat in ("range_cm", "new_hw_dt"):
             evs = [e for e in self.events[pair] if e["gauge"] == gauge]
             if stat == "range_cm":
@@ -180,8 +183,8 @@ def load_findings(path):
                 float(x)
             if g["stat"] == "new_hw_dt" and "since" not in g:
                 raise ValueError(f"finding {f['id']}: new_hw_dt needs since")
-            if (g["stat"] == "free_gap") != (g["pair"] == "free"):
-                raise ValueError(f"finding {f['id']}: free_gap goes with pair free, and only it")
+            if g["stat"].startswith("free_") != (g["pair"] == "free"):
+                raise ValueError(f"finding {f['id']}: free_ stats go with pair free, and only they")
         if f["picture"].get("type") not in PICTURES:
             raise ValueError(f"finding {f['id']}: picture type must be one of {sorted(PICTURES)}")
         done = [k for k in RETIRED if k in f]
@@ -262,7 +265,9 @@ def svg_timing(pic, data, narrow=False):
     pts, allv = [], []
     for si, s in enumerate(series):
         for ri, g in enumerate(rows):
-            v, n = data.stat(s["pair"], g, "hw_dt" if s["kind"] == "HW" else "lw_dt")
+            stat = "free_hw_vs_pub" if s["pair"] == "free" else "hw_dt" if s["kind"] == "HW" else "lw_dt"
+            v, n = data.figure({"pair": s["pair"], "gauge": g, "stat": stat,
+                                "relative_to_bar": s.get("relative_to_bar", False)})
             sd = data.stat(s["pair"], g, "hw_sd")[0] if (pic.get("spread") and s["kind"] == "HW") else None
             if v is None or n == 0:
                 continue
@@ -418,7 +423,7 @@ PICTURES = {"timing": svg_timing, "range": svg_range, "gap": svg_gap}
 
 # ---- page -----------------------------------------------------------------------------
 
-BADGE = {"holds": ("Figures still hold", "b-ok"), "waiting": ("Waiting for data", "b-grey"),
+BADGE = {"holds": ("Figures still hold", "b-ok"), "info": ("Figures only", "b-grey"), "waiting": ("Waiting for data", "b-grey"),
          "review": ("Figures have changed – review", "b-warn"), "withdrawn": ("Withdrawn", "b-grey"),
          "superseded": ("Superseded", "b-grey")}
 
@@ -438,7 +443,7 @@ def render_finding(f, data):
         rows.append(f"<tr><td>{E(g['label'])}</td><td class=n>{fmt(then, unit)}</td>"
                     f"<td class=n><span{cls}>{fmt(v, unit)}</span></td><td class=n>{nt}</td>"
                     f"<td class=r>{E(rule_text(g))}</td></tr>")
-    state = finding_state(states) if states else "holds"
+    state = finding_state(states) if states else "info"       # no rules: figures only
     ret = retired(f)
     if ret:                         # kept as written, no longer judged
         state = ret[0]

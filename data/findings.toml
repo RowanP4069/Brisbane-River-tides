@@ -386,6 +386,8 @@ min_n = 20
 id = "F7"
 kind = "open"
 written = "2026-11-30"
+superseded = "2026-11-30"
+superseded_note = "St Lucia's part described the Predictions page before roadmap item 4 (30 Nov), when its published high-water delay was the average of MSQ's two (61 minutes); MSQ's high-water delay is 54, and against it St Lucia's high water now comes later, not sooner. For the places below, the effect is about as big as the disagreement between two ways of timing high water. See F12."
 headline = "Measured from the Bar's real tide, the lower river's high water comes sooner than MSQ's delays"
 body = [
   "MSQ's own predictions for the Brisbane Bar are about 3 minutes early for high water and 2 minutes early for low water (55 and 56 tides).",
@@ -664,3 +666,87 @@ pair = "mp"
 gauge = "540670"
 stat = "hw_sd"
 then = 2.8
+
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F12"
+kind = "open"
+written = "2026-11-30"
+headline = "Does high water reach the lower river sooner than MSQ's delays? Two ways of timing it disagree"
+body = [
+  "MSQ's own predictions for the Brisbane Bar are about 3 minutes early for high water (55 tides). Counted from the Bar's real high water, and timed as the Comparisons page does (the model's curve fitted to the readings), high water reaches Breakfast Creek, Hawthorne, the City Gauge and the Port Office 3.3 to 6.0 minutes sooner than MSQ's delays say (35 to 48 tides).",
+  "Timed from the readings alone (F8's method), the same places come out between 1 minute sooner and 4 minutes later than MSQ's delays (45 to 48 tides). The two methods differ by about as much as the effect itself.",
+]
+statement = "Not known yet: which way of timing high water is right has not been tested on a real gauge's curve shape (roadmap item 36)."
+detail = [
+  "The model-fitted method has a known bias with 5 cm gauges (the river looks about 3 minutes early; Breakfast Creek and Hawthorne report in 5 cm steps). The readings-only method has the council gauges' 5-minute reporting slots taken off (2.5 minutes). Both allowances are from made-up data.",
+  "At low water the two methods agree within about 1 to 2 minutes.",
+  "This replaces F7.",
+]
+links = ['Comparisons page: <a href="compare.html">measured vs predicted</a>. F7 (superseded), F8. Roadmap item 36.']
+[finding.picture]
+type = "timing"
+gauges = ["E1594", "E1857", "E6749", "E1855"]
+series = [{pair = "mp", kind = "HW", label = "Model fitted", relative_to_bar = true}, {pair = "free", kind = "HW", label = "Readings alone", hollow = true}]
+vs = "MSQ's delays"
+caption = "High water against MSQ's delays, counted from the Bar's real high water, by the two ways of timing it. Hover or tap a mark for the number of tides."
+alt = "Dot chart: the model-fitted times 3 to 6 minutes early at all four places; the readings-only times between 1 minute early and 4 minutes late."
+[[finding.figures]]
+label = "Bar, high water vs MSQ's Bar prediction"
+pair = "mp"
+gauge = "046046A"
+stat = "hw_dt"
+then = 3.0
+[[finding.figures]]
+label = "Breakfast Creek, model fitted, against the Bar's own"
+pair = "mp"
+gauge = "E1594"
+stat = "hw_dt"
+relative_to_bar = true
+then = -6.0
+[[finding.figures]]
+label = "Breakfast Creek, readings alone"
+pair = "free"
+gauge = "E1594"
+stat = "free_hw_vs_pub"
+then = 2.1
+[[finding.figures]]
+label = "Hawthorne, model fitted, against the Bar's own"
+pair = "mp"
+gauge = "E1857"
+stat = "hw_dt"
+relative_to_bar = true
+then = -3.3
+[[finding.figures]]
+label = "Hawthorne, readings alone"
+pair = "free"
+gauge = "E1857"
+stat = "free_hw_vs_pub"
+then = 3.9
+[[finding.figures]]
+label = "City Gauge, model fitted, against the Bar's own"
+pair = "mp"
+gauge = "E6749"
+stat = "hw_dt"
+relative_to_bar = true
+then = -3.8
+[[finding.figures]]
+label = "City Gauge, readings alone"
+pair = "free"
+gauge = "E6749"
+stat = "free_hw_vs_pub"
+then = -1.0
+[[finding.figures]]
+label = "Port Office, model fitted, against the Bar's own"
+pair = "mp"
+gauge = "E1855"
+stat = "hw_dt"
+relative_to_bar = true
+then = -3.6
+[[finding.figures]]
+label = "Port Office, readings alone"
+pair = "free"
+gauge = "E1855"
+stat = "free_hw_vs_pub"
+then = -0.3

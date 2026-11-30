@@ -129,6 +129,9 @@ GP_STEP_MIN = 5      # guesses vs predicted: heights compared every this many mi
 CHORD_M = 0.10
 CHORD_WIN_MIN = 150
 CHORD_GAP_MAX_MIN = 60   # the two readings either side of a crossing at most this apart
+# Council gauges report in 5-minute slots, so their readings-only times come out about
+# this late (made-up data, above); taken off in hw_vs_pub_min and lw_vs_pub_min (F12).
+CHORD_SLOT_MIN = 2.5
 
 REF = pd.Timestamp("2026-01-01")    # times become minutes since this, for the fits
 
@@ -498,6 +501,7 @@ def free_timing(meta, readings, bar_1min, bar, floors):
                 evs.append({"gauge": g.sensor_id, "kind": kind, "bar_time": bt, "meas_time": m,
                             "delay_min": round(m - bt, 2), "pub_lag_min": lag})
         h, l = np.array(d["HW"]), np.array(d["LW"])
+        slot = CHORD_SLOT_MIN if g.datum == "AHD" else 0.0
         sd = lambda a: float(a.std(ddof=1)) if len(a) > 1 else np.nan
         gap = float(l.mean() - h.mean()) if len(h) and len(l) else np.nan
         se = np.sqrt(sd(h) ** 2 / len(h) + sd(l) ** 2 / len(l)) if len(h) > 1 and len(l) > 1 else np.nan
@@ -505,7 +509,10 @@ def free_timing(meta, readings, bar_1min, bar, floors):
                      "pub_hw_lag_min": g.lag_hw_min, "pub_lw_lag_min": g.lag_lw_min,
                      "n_hw": len(h), "hw_delay_min": h.mean() if len(h) else np.nan, "hw_delay_sd": sd(h),
                      "n_lw": len(l), "lw_delay_min": l.mean() if len(l) else np.nan, "lw_delay_sd": sd(l),
-                     "gap_min": gap, "gap_2se_min": 2 * se, "pub_gap_min": g.lag_lw_min - g.lag_hw_min})
+                     "gap_min": gap, "gap_2se_min": 2 * se, "pub_gap_min": g.lag_lw_min - g.lag_hw_min,
+                     # Delay minus MSQ's, with the slot allowance off for council gauges (F12).
+                     "hw_vs_pub_min": (h.mean() - slot - g.lag_hw_min) if len(h) else np.nan,
+                     "lw_vs_pub_min": (l.mean() - slot - g.lag_lw_min) if len(l) else np.nan})
     ev = pd.DataFrame(evs)
     for col in ["bar_time", "meas_time"]:
         if not ev.empty:
