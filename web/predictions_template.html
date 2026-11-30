@@ -193,8 +193,9 @@
     <b>proxies</b> for flow direction derived from predicted water level. They are not measured or modelled currents. Not for navigation.</p>
   <p class="warn">Model limits: from Seventeen Mile Rocks upstream MSQ publishes no single ratio, so the ratio is read
     off MSQ's spring and neap figures for the size of each tide (held at the limits for very large or small ones).
-    Between Indooroopilly and Seventeen Mile Rocks (<span id="lagRevKm">see data/README.md</span>) the published lags run
-    backwards, so the tide appears to arrive earlier upstream. Heights are on each place's own LAT datum and are not
+    Between Indooroopilly and Seventeen Mile Rocks (<span id="lagRevKm">see data/README.md</span>) MSQ's published
+    low-water lags run backwards, so low water appears to arrive earlier upstream (its high-water lags are equal there).
+    Each place's high and low water come at MSQ's published times; between them the lag changes smoothly. Heights are on each place's own LAT datum and are not
     comparable as a water surface; the slope proxy uses the departure from local MSL instead.</p>
   <p>Data: Brisbane Bar predictions and 2026–2027 tidal planes © State of Queensland (Maritime Safety Queensland), CC BY 4.0.
     River centreline: Watercourse lines - Queensland © State of Queensland (Department of Resources), CC BY 4.0.
@@ -230,9 +231,11 @@ const STEP_MIN = DATA.meta.step_min, dtHours = STEP_MIN / 60;
 
 // ---- Model: BEGIN (check_parity.py runs this block in Node, so keep it self-contained:
 // it may use only DATA and what it defines itself) ----------------------------------
-// height(x, t) = MSL(x) + ratio(x, R) * (Bar(t - lag(x)) - MSL_Bar), exactly as heights()
-// in river_tides.py, R being the Bar's range of the rise or fall under way (item 5).
-// DATA.model holds the whole Bar series (whole mm), its ranges, and each point's lag,
+// height(x, t) = MSL(x) + ratio(x, R) * (Bar(tau) - MSL_Bar), tau = t - lag(x, tau), exactly
+// as heights() in river_tides.py, R being the Bar's range of the rise or fall under way
+// (item 5), the lag going from the HW lag at the Bar's high water to the LW lag at its
+// low water (item 4). DATA.model holds the whole Bar series (whole mm), its ranges and
+// turning points, and each point's HW and LW lags,
 // spring and neap ratios and MSL at full precision; Python works those out, the page
 // only applies the formula.
 // Times are naive AEST. For arithmetic they are read as if UTC ("Z"): every day is then
@@ -243,7 +246,7 @@ const isoMs = iso => Date.parse(iso.slice(0, 16) + ":00Z");     // "YYYY-MM-DDTH
 const msIso = ms => new Date(ms).toISOString().slice(0, 16);
 const BAR_T0 = isoMs(M.bar_start), BAR_N = M.bar_mm.length, BAR_STEP_MS = M.bar_step_min * MIN_MS;
 const BAR_END = BAR_T0 + (BAR_N - 1) * BAR_STEP_MS;
-const MAX_LAG_MS = Math.max(...M.lag_min) * MIN_MS;
+const MAX_LAG_MS = Math.max(...M.lag_hw_min, ...M.lag_lw_min) * MIN_MS;
 // The ratio for a place at Bar time ms (item 5), as river_tides.ratio_at(): the Bar's
 // range of the rise or fall under way (linear in time between the middles of the Bar's
 // rises and falls, held at the ends, as np.interp), held within M.range_clip_m, then
@@ -263,6 +266,26 @@ function ratioAt(rs, rn, ms) {
   const r = Math.min(Math.max(barRange(ms), M.range_clip_m[0]), M.range_clip_m[1]);
   return rn + (rs - rn) * (r - M.range_neap_m) / (M.range_spring_m - M.range_neap_m);
 }
+// The Bar time a place reads at time t (item 4), as river_tides.bar_times(): its lag
+// runs from its LW lag (lw, min) at the Bar's low waters to its HW lag (hw) at the
+// Bar's high waters, on a half-cosine in time between them (hwWeight, as
+// river_tides.hw_weight), found by M.lag_steps fixed-point steps from the mean lag.
+const TURN_MS = M.turn_t_min.map(t => BAR_T0 + t * MIN_MS);
+function hwWeight(ms) {
+  const n = TURN_MS.length;
+  let lo = 0, hi = n;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (TURN_MS[mid] <= ms) lo = mid; else hi = mid; }
+  const i = Math.min(lo, n - 2), a = TURN_MS[i], b = TURN_MS[i + 1];
+  const f = Math.min(Math.max((ms - a) / (b - a), 0), 1), wa = M.turn_hw[i], wb = M.turn_hw[i + 1];
+  return wa + (wb - wa) * (1 - Math.cos(Math.PI * f)) / 2;
+}
+function barTime(t, hw, lw) {
+  const d = (hw - lw) * MIN_MS, base = lw * MIN_MS;
+  if (d === 0) return t - base;
+  let tau = t - (base + hw * MIN_MS) / 2;
+  for (let k = 0; k < M.lag_steps; k++) tau = t - (base + d * hwWeight(tau));
+  return tau;
+}
 
 // Bar minus MSL_Bar at time ms, linear between readings (as np.interp); NaN outside.
 function barAnomaly(ms) {
@@ -281,7 +304,7 @@ function computeWindow(startMs, hours, stepMin) {
     const t = startMs + f * stepMin * MIN_MS, row = new Array(M.lag_min.length);
     for (let p = 0; p < row.length; p++) {
       // MINUS the lag: a point now shows what the Bar showed lag minutes ago.
-      const tb = t - M.lag_min[p] * MIN_MS;
+      const tb = barTime(t, M.lag_hw_min[p], M.lag_lw_min[p]);
       row[p] = M.msl_m[p] + ratioAt(M.ratio_spring[p], M.ratio_neap[p], tb) * barAnomaly(tb);
     }
     times.push(msIso(t));
@@ -336,7 +359,7 @@ const brisbaneToday = () => Math.floor((Date.now() + 10 * 3600000) / DAY_MS) * D
 // HELD[frame][point]: true where a guessed run crest holds the water up (sandbox only).
 let TIMES, H, HELD, NF, WINDOW_LABEL, localMin, rate, slope, RATE_MAX, SLOPE_MAX;
 
-// Reach where the published lag falls going upstream: Indooroopilly -> Seventeen Mile
+// Reach where the published LW lag falls going upstream: Indooroopilly -> Seventeen Mile
 // Rocks, at the stations' chainages. The ONE copy of these numbers: the profile shading
 // and the footer text both use it. See data/README.md, Known limitations.
 const LAG_REVERSED = [37.6, 44.7];            // km
@@ -720,13 +743,18 @@ function guessText(f, p) {
   return `GUESS: ${H[f][p].toFixed(2)} m above Kholo LAT, ${ahd(H[f][p]).toFixed(2)} m AHD (G-datum)`
     + (fl ? `, held up by ${fl.name} (running fresh)` : "");
 }
+// The lag after the Bar: one figure, or HW and LW where they differ (item 4).
+function lagText(p) {
+  const hw = P.lag_hw_min[p], lw = P.lag_lw_min[p];
+  return Math.round(hw) === Math.round(lw) ? `${hw.toFixed(0)} min` : `HW ${hw.toFixed(0)} / LW ${lw.toFixed(0)} min`;
+}
 function tipText(f, p) {
   if (GUESS[p]) {
-    return `km ${P.chainage_km[p].toFixed(1)}  (G-lag ${P.lag_min[p].toFixed(0)} min, G-ratio ${ratioText(p)})\n`
+    return `km ${P.chainage_km[p].toFixed(1)}  (G-lag ${lagText(p)}, G-ratio ${ratioText(p)})\n`
       + guessText(f, p) + "\n"
       + `rate ${rate[f][p] >= 0 ? "+" : ""}${rate[f][p].toFixed(2)} m/h`;
   }
-  return `${riverPrefix(P.river[p])}km ${P.chainage_km[p].toFixed(1)}  (${GUESS_L[p] ? "GUESSED lag" : "lag"} ${P.lag_min[p].toFixed(0)} min, `
+  return `${riverPrefix(P.river[p])}km ${P.chainage_km[p].toFixed(1)}  (${GUESS_L[p] ? "GUESSED lag" : "lag"} ${lagText(p)}, `
     + `${GUESS_R[p] ? "GUESSED ratio" : "ratio"} ${ratioText(p)})\n`
     + `${H[f][p].toFixed(2)} m above local LAT   ${(H[f][p] - P.msl_m[p]).toFixed(2)} m vs MSL\n`
     + `rate ${rate[f][p] >= 0 ? "+" : ""}${rate[f][p].toFixed(2)} m/h   slope ${slope[f][p] >= 0 ? "+" : ""}${slope[f][p].toFixed(0)} mm/km`;

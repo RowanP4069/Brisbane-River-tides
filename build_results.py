@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from build_report import REPORT_KM_MAX, REPORTS_REF
-from river_tides import (BRISBANE, DATA, HERE, bar_ranges, load_bars, load_stations, ratio_at,
+from river_tides import (BRISBANE, DATA, HERE, bar_ranges, bar_times, bar_turns, load_bars, load_stations, ratio_at,
                          station_labels, station_table,
                          to_json, write_html)
 import rivers
@@ -59,6 +59,9 @@ class Model:
         # The Bar's range of each rise and fall, at its middle (item 5).
         mid, self.range_m = bar_ranges(bar)
         self.range_x = ((mid - self.t0) / pd.Timedelta(minutes=1)).to_numpy(float)
+        # The Bar's turning points, for the HW and LW lags (item 4), in seconds.
+        tt, _, self.turn_hw = bar_turns(bar)
+        self.turn_sec = ((tt - self.t0) / pd.Timedelta(seconds=1)).to_numpy(float)
 
     def minutes(self, t):
         return (pd.Timestamp(t) - self.t0) / pd.Timedelta(minutes=1)
@@ -66,13 +69,16 @@ class Model:
     def height(self, km, m):
         """Height at km for times m (minutes from t0); NaN outside the Bar data."""
         st = self.st
-        lag = np.interp(km, st.chainage_km, st.lag_min)
+        lag_hw = np.interp(km, st.chainage_km, st.lag_hw_min)
+        lag_lw = np.interp(km, st.chainage_km, st.lag_lw_min)
         rs = np.interp(km, st.chainage_km, st.ratio_spring)
         rn = np.interp(km, st.chainage_km, st.ratio_neap)
         msl = np.interp(km, st.chainage_km, st.msl_m)
-        x = np.asarray(m, float) - lag
+        m = np.atleast_1d(np.asarray(m, float))
+        x = bar_times(m * 60, [lag_hw], [lag_lw], self.turn_sec, self.turn_hw)[:, 0] / 60
         a = np.interp(x, self.bar_x, self.bar_y, left=np.nan, right=np.nan)
-        return msl + ratio_at(rs, rn, np.interp(x, self.range_x, self.range_m)) * a
+        h = msl + ratio_at(rs, rn, np.interp(x, self.range_x, self.range_m)) * a
+        return h if len(h) > 1 else h[0]
 
     def turns(self, km, m):
         """Local highs and lows within SCAN_H hours of m, scanned every 2 min:

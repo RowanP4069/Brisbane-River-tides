@@ -221,7 +221,7 @@ const BAR_T0 = isoMs(M.bar_start), BAR_N = M.bar_mm.length, BAR_STEP_MS = M.bar_
 const GP_STEP_MS = 5 * MIN_MS;       // guesses vs predicted: compared every 5 min (GP_STEP_MIN)
 
 // Bar minus MSL_Bar at time ms, linear between readings (as np.interp); NaN outside.
-// Same as the predictions page's model; height = MSL + ratio(R) * barAnomaly(t - lag).
+// Same as the predictions page's model; height = MSL + ratio(R) * barAnomaly(tau), tau = t - lag.
 function barAnomaly(ms) {
   const x = (ms - BAR_T0) / BAR_STEP_MS, j = Math.floor(x);
   if (!(x >= 0 && x <= BAR_N - 1)) return NaN;
@@ -249,9 +249,29 @@ function ratioAt(rs, rn, ms) {
   const r = Math.min(Math.max(barRange(ms), M.range_clip_m[0]), M.range_clip_m[1]);
   return rn + (rs - rn) * (r - M.range_neap_m) / (M.range_spring_m - M.range_neap_m);
 }
+// The Bar time a place reads at time t (item 4), as river_tides.bar_times(): its lag
+// runs from its LW lag (lw, min) at the Bar's low waters to its HW lag (hw) at the
+// Bar's high waters, on a half-cosine in time between them (hwWeight, as
+// river_tides.hw_weight), found by M.lag_steps fixed-point steps from the mean lag.
+const TURN_MS = M.turn_t_min.map(t => BAR_T0 + t * MIN_MS);
+function hwWeight(ms) {
+  const n = TURN_MS.length;
+  let lo = 0, hi = n;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (TURN_MS[mid] <= ms) lo = mid; else hi = mid; }
+  const i = Math.min(lo, n - 2), a = TURN_MS[i], b = TURN_MS[i + 1];
+  const f = Math.min(Math.max((ms - a) / (b - a), 0), 1), wa = M.turn_hw[i], wb = M.turn_hw[i + 1];
+  return wa + (wb - wa) * (1 - Math.cos(Math.PI * f)) / 2;
+}
+function barTime(t, hw, lw) {
+  const d = (hw - lw) * MIN_MS, base = lw * MIN_MS;
+  if (d === 0) return t - base;
+  let tau = t - (base + hw * MIN_MS) / 2;
+  for (let k = 0; k < M.lag_steps; k++) tau = t - (base + d * hwWeight(tau));
+  return tau;
+}
 // Height (m above the place's LAT) from model m (a gauge's P or G) at time ms.
 function predict(m, ms) {
-  const tb = ms - m.lag_min * MIN_MS;
+  const tb = barTime(ms, m.lag_hw_min, m.lag_lw_min);
   return m.msl_m + ratioAt(m.ratio_spring, m.ratio_neap, tb) * barAnomaly(tb);
 }
 // A pair's fit at a gauge, or null. Where the guesses are the same as the predictions,
@@ -334,8 +354,8 @@ function windowStats(g, k, aMs, bMs) {
     p95_abs_m: percentile(absRes, 95),
     max_abs_m: absRes.length ? Math.max(...absRes) : null,
     ...e,
-    meas_hw_lag_min: e.hw_dt_min === null ? null : model.lag_min + e.hw_dt_min,
-    meas_lw_lag_min: e.lw_dt_min === null ? null : model.lag_min + e.lw_dt_min,
+    meas_hw_lag_min: e.hw_dt_min === null ? null : model.lag_hw_min + e.hw_dt_min,
+    meas_lw_lag_min: e.lw_dt_min === null ? null : model.lag_lw_min + e.lw_dt_min,
   };
 }
 
@@ -505,12 +525,12 @@ function timingCell(s, kind, k, g) {
   tip += n ? `${signed(m, dec)} min on average over ${n} tide${n === 1 ? "" : "s"}`
     + `${ok(v) ? `, spreading by ${v.toFixed(dec)} min tide to tide (standard deviation)` : ""}.`
     : "no tides timed in this period.";
-  if (k === "gp") tip += `\nLag after the Bar: predicted ${g.P.lag_min.toFixed(1)} min, guess ${g.G.lag_min.toFixed(1)} min.`;
+  const lk = kind === "hw" ? "lag_hw_min" : "lag_lw_min";
+  if (k === "gp") tip += `\n${what} lag after the Bar's: predicted ${g.P[lk].toFixed(1)} min, guess ${g.G[lk].toFixed(1)} min.`;
   else {
     const model = modelFor(g, k), pub = kind === "hw" ? g.pub_hw_lag_min : g.pub_lw_lag_min;
-    tip += `\nLag after the Bar: the ${k === "mp" ? "predictions" : "guesses"} use ${model.lag_min.toFixed(1)} min`
-      + ` (one value for high and low water); MSQ publishes ${pub === null ? "none here" : pub.toFixed(1) + " min"}`
-      + ` for ${what.toLowerCase()}`;
+    tip += `\nLag after the Bar: the ${k === "mp" ? "predictions" : "guesses"} use ${model[lk].toFixed(1)} min`
+      + ` for ${what.toLowerCase()}; MSQ publishes ${pub === null ? "none here" : pub.toFixed(1) + " min"}`;
     const meas = s[`meas_${kind}_lag_min`];
     tip += ok(meas) ? `; these readings suggest ${meas.toFixed(1)} min.` : ".";
   }
@@ -612,11 +632,12 @@ function renderFull(k, a, b) {
   const tim = (m, v, n, dec) => n ? `${signed(m, dec)} ± ${ok(v) ? v.toFixed(dec) : "–"} (${n})` : "–";
   const cols = k === "gp"
     ? ["Gauge", `RMS ${d} (m)`, "95% (m)", "Worst (m)", "HW timing (min)", "LW timing (min)", "HW height (m)",
-      "LW height (m)", "Range ratio (n)", "Lag: predicted", "Lag: guess"]
+      "LW height (m)", "Range ratio (n)", "Lag HW / LW: predicted", "Lag HW / LW: guess"]
     : ["Gauge", "Readings", "Step", "LAT below AHD (m)", `RMS ${d} (m)`, "95% (m)", "Worst (m)", "HW timing (min)",
-      "LW timing (min)", "HW height (m)", "LW height (m)", "Range ratio (n)", `Lag: ${k === "mp" ? "predicted" : "guess"}`,
+      "LW timing (min)", "HW height (m)", "LW height (m)", "Range ratio (n)", `Lag HW / LW: ${k === "mp" ? "predicted" : "guess"}`,
       "MSQ HW / LW", "Readings suggest HW / LW"];
   const rows = ["<tr>" + cols.map(c => `<th>${c}</th>`).join("") + "</tr>"];
+  const lag2 = (x, y) => `${num(x, 1)} / ${num(y, 1)}`, lags = m => lag2(m.lag_hw_min, m.lag_lw_min);
   for (const g of DATA.gauges) {
     if (!inPair(g, k) || (k === "gp" && g.same)) continue;
     const s = k === "gp" ? gpStats(g, a, b) : windowStats(g, k, a, b), dec = k === "gp" ? 1 : 0;
@@ -625,12 +646,11 @@ function renderFull(k, a, b) {
       + `<td>${ok(s.hw_dh_m) ? signed(s.hw_dh_m, 3) : "–"}</td><td>${ok(s.lw_dh_m) ? signed(s.lw_dh_m, 3) : "–"}</td>`
       + `<td>${s.n_range ? `${s.range_ratio.toFixed(3)} (${s.n_range})` : "–"}</td>`;
     const name = `<td>${esc(g.short)} <small>km ${g.km.toFixed(1)}</small></td>`;
-    if (k === "gp") { rows.push(`<tr>${name}${common}<td>${g.P.lag_min.toFixed(1)}</td><td>${g.G.lag_min.toFixed(1)}</td></tr>`); continue; }
+    if (k === "gp") { rows.push(`<tr>${name}${common}<td>${lags(g.P)}</td><td>${lags(g.G)}</td></tr>`); continue; }
     const datum = g.datum === "LAT" ? `${signed(s.bar_mean_resid_m, 3)} weather` : (-fitFor(g, k).offset_m).toFixed(3)
       + (g.datum === "LGH" ? " below gauge zero" : "");
-    const lag2 = (x, y) => `${num(x, 1)} / ${num(y, 1)}`;
     rows.push(`<tr>${name}<td>${s.readings}</td><td>${g.step_cm < 1 ? "<1" : g.step_cm.toFixed(0)} cm</td><td>${datum}</td>`
-      + `${common}<td>${modelFor(g, k).lag_min.toFixed(1)}</td>`
+      + `${common}<td>${lags(modelFor(g, k))}</td>`
       + `<td>${g.pub_hw_lag_min === null ? "none" : lag2(g.pub_hw_lag_min, g.pub_lw_lag_min)}</td>`
       + `<td>${lag2(s.meas_hw_lag_min, s.meas_lw_lag_min)}</td></tr>`);
   }

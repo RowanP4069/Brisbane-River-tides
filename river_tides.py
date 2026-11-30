@@ -14,10 +14,16 @@ Pipeline:
      out the heights itself for whichever day the viewer picks (check_parity.py
      checks it matches the heights here).
 
-Tide model (secondary-port method, one lag per point):
-    height(x, t) = MSL(x) + ratio(x, R) * (Bar(t - lag(x)) - MSL_Bar)
+Tide model (secondary-port method):
+    height(x, t) = MSL(x) + ratio(x, R) * (Bar(tau) - MSL_Bar),  tau = t - lag(x, tau)
 MSL_Bar is the Brisbane Bar row's msl_m in stations.csv (1.32 m), not a mean of
 the Bar file. At the Bar (lag 0, ratio 1) this returns the Bar prediction exactly.
+lag(x, tau) (roadmap item 4): MSQ publishes a high-water and a low-water time
+difference for each place. The lag is the place's HW lag at the Bar's high water and
+its LW lag at the Bar's low water, on a half-cosine in time between (bar_lag), so each
+place's high and low water fall at MSQ's published times. tau is found by fixed-point
+steps (bar_times). Between turning points the curve is the project's choice: MSQ
+publishes only the turning points.
 ratio(x, R) (roadmap item 5): R is the Bar's range of the rise or fall under way at
 t - lag(x), and the ratio lies on the straight line through the place's neap ratio
 at the Bar's neap range and its spring ratio at the Bar's spring range (ratio_at).
@@ -65,7 +71,14 @@ BAR_NEAP_RANGE_M = 1.03
 # further. Chosen from the compare_gauges.py before/after test (data/README.md).
 RANGE_CLIP_M = (0.7, 2.2)
 # Columns interpolated along the river from the stations (add_corrections).
-MODEL_COLS = ["lag_min", "ratio", "ratio_spring", "ratio_neap", "msl_m"]
+# lag_min (the mean of the HW and LW lags) is shown on the pages; the model reads
+# lag_hw_min and lag_lw_min (item 4).
+MODEL_COLS = ["lag_min", "lag_hw_min", "lag_lw_min", "ratio", "ratio_spring", "ratio_neap", "msl_m"]
+# Item 4: fixed-point steps that find the Bar time a place reads (bar_times). Each step
+# shrinks the error by at least LAG_CONTRACTION_MAX (checked), so 8 steps leave well
+# under a millisecond.
+LAG_STEPS = 8
+LAG_CONTRACTION_MAX = 0.5
 
 
 # --- Inputs ----------------------------------------------------------------------
@@ -115,16 +128,19 @@ def check_steps(s, label):
 def load_stations(path, river=rivers.DEFAULT):
     """Stations with complete lag, ratio, MSL and chainage, ordered mouth -> upstream.
 
-    The model reads name, chainage_km, lag_min, ratio_spring, ratio_neap and msl_m;
-    ratio (the mean, or MSQ's published ratio) is shown on the pages. The other
-    columns (lat, lon, lag_hw_min, lag_lw_min, range_m, note) are reference only:
-    editing them does not change the output. lag_min is the mean of the HW and LW lags.
+    The model reads name, chainage_km, lag_hw_min, lag_lw_min, ratio_spring,
+    ratio_neap and msl_m (item 4: MSQ's high- and low-water lags, since 2026-11-30);
+    lag_min (their mean) and ratio (the mean, or MSQ's published ratio) are shown on
+    the pages. The other columns (lat, lon, range_m, note) are reference only. A row
+    without lag_hw_min or lag_lw_min takes lag_min for it.
     Only the given river's rows are used (column river; blank = brisbane). A file
     without ratio_spring or ratio_neap (or a blank one) takes ratio for it.
     """
     st = rivers.only(pd.read_csv(path), river)
     for col in ["ratio_spring", "ratio_neap"]:
         st[col] = st[col].fillna(st.ratio) if col in st else st.ratio
+    for col in ["lag_hw_min", "lag_lw_min"]:
+        st[col] = st[col].fillna(st.lag_min) if col in st else st.lag_min
     need = ["chainage_km", "lag_min", "ratio", "msl_m"]
     # Mt Crosby Weir is expected here: it is not in the MSQ tables, so its row is blank.
     skipped = st[st[need].isna().any(axis=1)].name.tolist()
@@ -217,24 +233,71 @@ def branch_points(river, st_parent, stations_path, spacing_km):
     return pts, bst, path
 
 
-def bar_ranges(bar):
-    """The Bar's range of each whole rise and fall, placed at its middle (item 5).
+def bar_turns(bar):
+    """The Bar's turning points (items 4 and 5): (t, height_m, is_hw).
 
-    Returns (mid, range_m): mid a DatetimeIndex halfway between the low and high water
-    that bound it, range_m the height difference between them. A turning point is a
-    reading where the series changes direction; over a flat stretch (equal readings)
-    the direction before it is carried on, so the turn falls on its last reading. The
-    part-cycles before the first and after the last turning point are not used.
-    Checked on the 2026-27 predictions: 2822 turning points, ranges 0.38 to 2.58 m,
-    5 to 7.5 h apart (no spurious small wiggles).
+    A turning point is a reading where the series changes direction; over a flat
+    stretch (equal readings) the direction before it is carried on, so the turn falls
+    on its last reading. is_hw: the series rose into it. Checked on the 2026-27
+    predictions: 2822 turning points, 5 to 7.5 h apart (no spurious small wiggles).
     """
     v = bar.to_numpy(float)
     s = np.sign(np.diff(v))
     nz = np.flatnonzero(s)
     s = s[nz[np.maximum(np.searchsorted(nz, np.arange(len(s)), side="right") - 1, 0)]]
     tp = np.flatnonzero(s[1:] != s[:-1]) + 1
-    t = bar.index[tp]
-    return t[:-1] + (t[1:] - t[:-1]) / 2, np.abs(np.diff(v[tp]))
+    return bar.index[tp], v[tp], s[tp - 1] > 0
+
+
+def bar_ranges(bar):
+    """The Bar's range of each whole rise and fall, placed at its middle (item 5).
+
+    Returns (mid, range_m): mid a DatetimeIndex halfway between the low and high water
+    that bound it (bar_turns), range_m the height difference between them. The
+    part-cycles before the first and after the last turning point are not used.
+    Ranges 0.38 to 2.58 m in 2026-27.
+    """
+    t, v, _ = bar_turns(bar)
+    return t[:-1] + (t[1:] - t[:-1]) / 2, np.abs(np.diff(v))
+
+
+def hw_weight(tau_sec, turn_sec, turn_hw):
+    """1 at the Bar's high waters, 0 at its low waters, on a half-cosine in time between
+    them (item 4), held at the first and last turning point. Times in seconds on one
+    clock. The cosine is flat at each turn, so the lag changes slowest where the curve
+    turns and keeps the shape of high and low water."""
+    n = len(turn_sec)
+    i = np.clip(np.searchsorted(turn_sec, tau_sec, side="right") - 1, 0, n - 2)
+    a, b = turn_sec[i], turn_sec[i + 1]
+    f = np.clip((tau_sec - a) / (b - a), 0.0, 1.0)
+    wa, wb = turn_hw[i].astype(float), turn_hw[i + 1].astype(float)
+    return wa + (wb - wa) * (1 - np.cos(np.pi * f)) / 2
+
+
+def bar_times(frame_sec, lag_hw_min, lag_lw_min, turn_sec, turn_hw):
+    """The Bar time (s) each point reads at each frame (item 4): tau = t - lag(tau),
+    lag(tau) = LW lag + (HW lag - LW lag) * hw_weight(tau). Returns [frame, point].
+
+    Found by LAG_STEPS fixed-point steps from the mean lag. A step shrinks the error by
+    at most max|HW - LW lag| * pi / 2 / the shortest rise or fall (about 0.13 with
+    MSQ's 25 min and the Bar's 5 h); refused above LAG_CONTRACTION_MAX. Where the two
+    lags are equal it is t - lag exactly, as before item 4.
+    """
+    hw = np.asarray(lag_hw_min, float)[None, :] * 60
+    lw = np.asarray(lag_lw_min, float)[None, :] * 60
+    d = hw - lw
+    gap = np.diff(turn_sec).min() if len(turn_sec) > 1 else np.inf
+    k = np.abs(d).max(initial=0) * np.pi / 2 / gap
+    if k > LAG_CONTRACTION_MAX:
+        raise SystemExit(f"HW and LW lags differ by up to {np.abs(d).max() / 60:.0f} min: "
+                         f"too much for the Bar's {gap / 3600:.1f} h rises and falls")
+    t = np.asarray(frame_sec, float)[:, None]
+    tau = t - (lw + hw) / 2
+    if not np.any(d):
+        return t - lw
+    for _ in range(LAG_STEPS):
+        tau = t - (lw + d * hw_weight(tau, turn_sec, turn_hw))
+    return tau
 
 
 def ratio_at(ratio_spring, ratio_neap, bar_range_m):
@@ -255,18 +318,29 @@ def range_payload(bar):
     t = ((mid - bar.index[0]) / pd.Timedelta(minutes=1)).to_numpy(float)
     if np.abs(t - np.round(t)).max(initial=0) > 1e-9:
         raise SystemExit("Bar range mid times are not whole minutes")
+    tt, _, hw = bar_turns(bar)
+    tt = ((tt - bar.index[0]) / pd.Timedelta(minutes=1)).to_numpy(float)
     return {"range_t_min": np.round(t).astype(int).tolist(),
             "range_mm": np.round(rng * 1000).astype(int).tolist(),
+            # Item 4: the Bar's turning points, minutes after its first reading, and
+            # which are high waters (1) and low waters (0), for hw_weight().
+            "turn_t_min": np.round(tt).astype(int).tolist(),
+            "turn_hw": hw.astype(int).tolist(),
+            "lag_steps": LAG_STEPS,
             "range_neap_m": BAR_NEAP_RANGE_M, "range_spring_m": BAR_SPRING_RANGE_M,
             "range_clip_m": list(RANGE_CLIP_M)}
 
 
-def heights(bar, frames, pts, bar_msl, ranges=None):
+def heights(bar, frames, pts, bar_msl, ranges=None, turns=None):
     """Absolute height (m above local LAT) as a 2-D array [frame, point].
 
     For each point, look up the Bar lag minutes earlier (linear interpolation between
     10-minute samples), take its departure from the Bar's MSL, scale it by the
     point's ratio at that moment, and add the point's own MSL.
+
+    The lag (item 4): pts.lag_hw_min at the Bar's high waters, pts.lag_lw_min at its
+    low waters, varying between them (bar_times); pts without them use pts.lag_min.
+    turns: bar_turns() of a longer Bar series, as ranges (default: from bar).
 
     The ratio (item 5): pts.ratio_spring and pts.ratio_neap, with the Bar range at the
     same lagged moment, linear in time between the middles of the Bar's rises and
@@ -291,18 +365,25 @@ def heights(bar, frames, pts, bar_msl, ranges=None):
     # MINUS the lag: the tide reaches upstream later, so a point now shows what the
     # Bar showed lag minutes ago.
     # The [:, None] / [None, :] pairs make numpy build the full grid in one step.
-    want = frame_sec[:, None] - pts.lag_min.values[None, :] * 60
+    if {"lag_hw_min", "lag_lw_min"} <= set(pts.columns):
+        lag_hw = pts.lag_hw_min.fillna(pts.lag_min).to_numpy(float)
+        lag_lw = pts.lag_lw_min.fillna(pts.lag_min).to_numpy(float)
+    else:
+        lag_hw = lag_lw = pts.lag_min.to_numpy(float)
+    tt, _, thw = bar_turns(bar) if turns is None else turns
+    want = bar_times(frame_sec, lag_hw, lag_lw, (tt - t0).total_seconds().to_numpy(float), thw)
+    max_lag = float(max(lag_hw.max(), lag_lw.max()))
     # left/right=NaN: a time outside the Bar data gives NaN instead of the edge value.
     anomaly = np.interp(want.ravel(), bar_sec, anomaly_bar,
                         left=np.nan, right=np.nan).reshape(want.shape)
     if np.isnan(anomaly).any():
         # Say which end is short. main() has already trimmed bar to the window +/- 1 day,
         # so whichever edge falls inside that margin is the edge of the CSV itself.
-        need_from = frames[0] - pd.Timedelta(minutes=float(pts.lag_min.max()))
+        need_from = frames[0] - pd.Timedelta(minutes=max_lag)
         why = []
         if need_from < bar.index[0]:
             why.append(f"needs Bar data from {need_from:%Y-%m-%d %H:%M} (upstream points "
-                       f"read up to {pts.lag_min.max():.0f} min earlier), but the CSV "
+                       f"read up to {max_lag:.0f} min earlier), but the CSV "
                        f"starts {bar.index[0]:%Y-%m-%d %H:%M}")
         if frames[-1] > bar.index[-1]:
             why.append(f"ends {frames[-1]:%Y-%m-%d %H:%M} (the last frame is included), "
@@ -400,8 +481,9 @@ def build_payload(frames, pts, h, bar_msl, step_min, stations, full_bar, hours,
         "bar_msl_m": bar_msl,
         "datum": "metres above each station's local LAT "
                  "(Queensland Port Datum, assumed; see data/README.md)",
-        "model": "MSL(x) + ratio(x, R) * (Bar(t - lag(x)) - MSL_Bar), "
-                 "R = the Bar's range of the rise or fall under way (item 5)",
+        "model": "MSL(x) + ratio(x, R) * (Bar(tau) - MSL_Bar), tau = t - lag(x, tau), "
+                 "lag from the HW lag at the Bar's high water to the LW lag at its low "
+                 "water (item 4); R = the Bar's range of the rise or fall under way (item 5)",
     }
     if built is not None:
         meta["built"] = built.strftime("%Y-%m-%dT%H:%M")    # same format as times
@@ -422,6 +504,8 @@ def build_payload(frames, pts, h, bar_msl, step_min, stations, full_bar, hours,
             "bar_msl_m": bar_msl,
             # Not rounded (unlike "points"), so the page reproduces heights() exactly.
             "lag_min": pts.lag_min.tolist(),
+            "lag_hw_min": pts.lag_hw_min.tolist(),
+            "lag_lw_min": pts.lag_lw_min.tolist(),
             "ratio_spring": pts.ratio_spring.tolist(),
             "ratio_neap": pts.ratio_neap.tolist(),
             "msl_m": pts.msl_m.tolist(),
@@ -442,6 +526,8 @@ def build_payload(frames, pts, h, bar_msl, step_min, stations, full_bar, hours,
             "lon": pts.lon.round(6).tolist(),
             "lat": pts.lat.round(6).tolist(),
             "lag_min": pts.lag_min.round(1).tolist(),
+            "lag_hw_min": pts.lag_hw_min.round(1).tolist(),
+            "lag_lw_min": pts.lag_lw_min.round(1).tolist(),
             "ratio": pts.ratio.round(4).tolist(),
             "ratio_spring": pts.ratio_spring.round(4).tolist(),
             "ratio_neap": pts.ratio_neap.round(4).tolist(),
@@ -548,7 +634,10 @@ def apply_guess_lag_ratio(pts, guesses, from_km):
     are on Kholo Creek's LAT. ratio (shown on the page) is the mean of the two."""
     above = pts.chainage_km > from_km + 1e-9
     rs, rn = (float(guesses.loc[f"G-ratio-{k}", "value"]) for k in ("spring", "neap"))
-    pts.loc[above, "lag_min"] = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
+    lag = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
+    # One guessed lag for high and low water above Kholo (item 4: no measured split).
+    for col in ("lag_min", "lag_hw_min", "lag_lw_min"):
+        pts.loc[above, col] = lag
     pts.loc[above, "ratio_spring"], pts.loc[above, "ratio_neap"] = rs, rn
     pts.loc[above, "ratio"] = (rs + rn) / 2
     return pts
@@ -599,7 +688,9 @@ def guess_lag_table(guesses, st):
     gauges). They replace MSQ's lags between the MSQ station just below the first and
     the one just above the last (lo_km, hi_km: Tennyson and Wacol); stations between
     (Indooroopilly, Seventeen Mile Rocks, whose published lags run backwards) are skipped.
-    Returns (lo_km, hi_km, table of chainage_km and lag_min, mouth to upstream).
+    Returns (lo_km, hi_km, table of chainage_km, lag_min, lag_hw_min and lag_lw_min,
+    mouth to upstream). A guess is one lag for high and low water (item 4: the gauges
+    measure them equal here); the end stations keep MSQ's two, so the lags join them.
     """
     rows = guesses[guesses.id.str.startswith("G-lag-")]
     if rows.km.isna().any():
@@ -609,12 +700,14 @@ def guess_lag_table(guesses, st):
     rows = rows[rows.km.astype(float) < st.chainage_km.max() - 1e-9]
     if rows.empty:
         return None
-    a = pd.DataFrame({"chainage_km": rows.km.astype(float), "lag_min": rows.value.astype(float)}).sort_values("chainage_km")
+    v = rows.value.astype(float)
+    a = pd.DataFrame({"chainage_km": rows.km.astype(float), "lag_min": v,
+                      "lag_hw_min": v, "lag_lw_min": v}).sort_values("chainage_km")
     below = st[st.chainage_km < a.chainage_km.min() - 1e-9]
     above = st[st.chainage_km > a.chainage_km.max() + 1e-9]
     if below.empty or above.empty:
         raise SystemExit("guesses.csv: guessed lags need an MSQ station below and above them")
-    ends = pd.concat([below.iloc[[-1]], above.iloc[[0]]])[["chainage_km", "lag_min"]]
+    ends = pd.concat([below.iloc[[-1]], above.iloc[[0]]])[["chainage_km", "lag_min", "lag_hw_min", "lag_lw_min"]]
     table = pd.concat([ends, a]).sort_values("chainage_km").reset_index(drop=True)
     return float(below.chainage_km.iloc[-1]), float(above.chainage_km.iloc[0]), table
 
@@ -629,7 +722,8 @@ def apply_guess_lags(pts, guesses, st):
         return pts, None
     lo, hi, table = t
     inside = (pts.chainage_km > lo + 1e-9) & (pts.chainage_km < hi - 1e-9)
-    pts.loc[inside, "lag_min"] = np.interp(pts.chainage_km[inside], table.chainage_km, table.lag_min)
+    for col in ("lag_min", "lag_hw_min", "lag_lw_min"):
+        pts.loc[inside, col] = np.interp(pts.chainage_km[inside], table.chainage_km, table[col])
     pts["guess_lag"] = inside
     return pts, [lo, hi]
 
@@ -996,7 +1090,7 @@ def main():
             pts = pd.concat([pts, bpts], ignore_index=True)
             print(f"{row['name']}: {len(bpts)} points to km {bpts.chainage_km.max():g}, "
                   f"lag {bpts.lag_min.iloc[0]:.1f} to {bpts.lag_min.iloc[-1]:.1f} min")
-    h = heights(bar, frames, pts, bar_msl, ranges=bar_ranges(full))
+    h = heights(bar, frames, pts, bar_msl, ranges=bar_ranges(full), turns=bar_turns(full))
 
     print(f"{len(frames)} frames x {len(pts)} points, "
           f"{frames[0]:%Y-%m-%d %H:%M} to {frames[-1]:%Y-%m-%d %H:%M} AEST; "

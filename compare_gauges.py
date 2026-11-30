@@ -472,7 +472,8 @@ def analyse(row, model, readings, bar, bar_msl, guess=False):
         **(es := event_stats(ev)),
         "model_lag_min": model.lag_min,
         "pub_hw_lag_min": row.lag_hw_min, "pub_lw_lag_min": row.lag_lw_min,
-        "meas_hw_lag_min": model.lag_min + es["hw_dt_min"], "meas_lw_lag_min": model.lag_min + es["lw_dt_min"],
+        # Item 4: each against the model's own HW or LW lag.
+        "meas_hw_lag_min": model.lag_hw_min + es["hw_dt_min"], "meas_lw_lag_min": model.lag_lw_min + es["lw_dt_min"],
         "guess": bool(guess),
         # The Guesswork page's LAT in m AHD here (survey marks, G-datum above Kholo),
         # beside the fitted value, for the guess model.

@@ -198,6 +198,7 @@ def build_payload(built=None, today=None, reports_ref=REPORTS_REF):
                                     "km": line.chainage_km.round(4).tolist()}})
         if rid != rivers.DEFAULT:
             branches[rid] = {"km": tab.chainage_km.tolist(), "lag_min": tab.lag_min.tolist(),
+                             "lag_hw_min": tab.lag_hw_min.tolist(), "lag_lw_min": tab.lag_lw_min.tolist(),
                              "ratio": tab.ratio.tolist(), "ratio_spring": tab.ratio_spring.tolist(),
                              "ratio_neap": tab.ratio_neap.tolist(), "msl_m": tab.msl_m.tolist()}
     meta = {"km_max": km_max, "report_km_max": REPORT_KM_MAX, "max_off_m": MAX_OFF_M,
@@ -213,6 +214,8 @@ def build_payload(built=None, today=None, reports_ref=REPORTS_REF):
             "bar_mm": np.round(b.values * 1000).astype(int).tolist(), "bar_msl_m": bar_msl,
             # Stations, mouth to upstream, for interpolation along the river.
             "km": st.chainage_km.tolist(), "lag_min": st.lag_min.tolist(),
+            # Item 4: MSQ's HW and LW lags, which the model uses (lag_min is their mean).
+            "lag_hw_min": st.lag_hw_min.tolist(), "lag_lw_min": st.lag_lw_min.tolist(),
             "ratio": st.ratio.tolist(), "msl_m": st.msl_m.tolist(),
             "ratio_spring": st.ratio_spring.tolist(), "ratio_neap": st.ratio_neap.tolist(),
             **range_payload(b),

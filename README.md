@@ -56,9 +56,11 @@ All the pages share a link bar at the top, in this order. The site is rebuilt ev
 
 ### How it works
 
-Only the Brisbane Bar has a published 10-minute prediction. Upriver places are published as corrections relative to the Bar: a time lag and a height ratio (Maritime Safety Queensland's *Semidiurnal Tidal Planes*). For each point along the river, the script takes the Bar prediction, delays it by that point's lag, scales it by its ratio, and adds the local Mean Sea Level (MSL):
+Only the Brisbane Bar has a published 10-minute prediction. Upriver places are published as corrections relative to the Bar: high-water and low-water time lags and a height ratio (Maritime Safety Queensland's *Semidiurnal Tidal Planes*). For each point along the river, the script takes the Bar prediction, delays it by that point's lag, scales it by its ratio, and adds the local Mean Sea Level (MSL):
 
-    height(x, t) = MSL(x) + ratio(x) × (Bar(t − lag(x)) − MSL_Bar)
+    height(x, t) = MSL(x) + ratio(x) × (Bar(t − lag(x, t)) − MSL_Bar)
+
+The lag is the place's high-water lag at the Bar's high water and its low-water lag at the Bar's low water, changing smoothly between them, so each place's high and low water come at MSQ's published times. MSQ publishes only those turning points; the curve between them is this project's choice.
 
 Lag, ratio and MSL are interpolated along the river between the published places. Distances are measured along the river centreline, built from Queensland watercourse data.
 
@@ -69,7 +71,7 @@ Python is the source of truth: `river_tides.py` works out everything about place
 The main ones are below. `data/README.md` covers them in full, along with the data sources and how each file was made.
 
 - Heights at each place are above that place's own Lowest Astronomical Tide (LAT), so they can't be compared as one water surface.
-- One lag per place. The real tide upriver has a shorter, steeper flood and a longer ebb, which this method can't reproduce.
+- Between high and low water the curve is the Bar's, stretched in time to meet MSQ's two lags; MSQ publishes nothing in between.
 - From Seventeen Mile Rocks upstream MSQ publishes no single ratio, only spring and neap tide heights, so the ratio changes with the size of each tide, read off those two. Below there, one published ratio per place is used for every tide, although the gauges suggest it varies there too (`data/README.md`).
 - Between Indooroopilly and Seventeen Mile Rocks the published low-water lag decreases going upstream, so the tide appears to arrive earlier further up. This is in the published tables (the same in 2025 and 2026), and the page marks it.
 
