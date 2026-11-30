@@ -1,0 +1,3 @@
+date,source,runs,ok,no_new,failed
+2026-12-01,bom,1,0,1,0
+2026-12-01,run,1,1,0,0
