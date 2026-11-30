@@ -141,6 +141,12 @@ GUESS_FLOOR_M = 0.59  # 540063 reads nothing below this (data/features.csv, from
 # gauge's zero, not below AHD. Collected from the FTP bulletin only (bom/), every 15 min.
 BOM_GAUGES = [{"sensor_id": "540670", "short": "Goodna", "name": "Goodna (BoM 540670)",
                "chainage_km": 62.30, "datum": "LGH"}]
+# BoM's gauges report at fixed intervals, not on a 5 cm change, so a long silence is
+# lost data (the OptiPlex asleep, a missed bulletin), not a stuck sensor, and find_floor
+# would read it as a floor. 540670 reads through low water (down to -0.75 m LGH in Nov
+# 2026), so it gets no floor (roadmap item 4, 2026-11-30: sleep gaps had set one at 0.15 m
+# and hidden every Goodna low water).
+NO_FLOOR = {g["sensor_id"] for g in BOM_GAUGES}
 
 
 # --- Inputs ----------------------------------------------------------------------
@@ -428,7 +434,12 @@ def analyse(row, model, readings, bar, bar_msl, guess=False):
     # Colleges Crossing's floor is known (BoM: it reads nothing below 0.59 m), and a
     # long quiet spell in a fresh (e.g. 16 Nov, 0.89 -> 0.84 m over 5 h) would fool
     # find_floor, so it isn't detected there.
-    floor = GUESS_FLOOR_M if row.sensor_id == GUESS_GAUGE else find_floor(minutes(times), meas) if fit else None
+    if not fit or row.sensor_id in NO_FLOOR:
+        floor = None
+    elif row.sensor_id == GUESS_GAUGE:
+        floor = GUESS_FLOOR_M
+    else:
+        floor = find_floor(minutes(times), meas)
     # Readings at or near a floor are not real levels: leave them out of everything
     # except the plot.
     ok = meas > floor + FLOOR_MARGIN_M if floor is not None else np.ones(len(meas), bool)
