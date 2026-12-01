@@ -2,7 +2,7 @@
  "version": 1,
  "collector": "github_actions",
  "job": "collect-reports",
- "run_time": "2026-11-30 09:00",
+ "run_time": "2026-12-01 17:33",
  "sources": [
   {
    "source": "reports",
