@@ -631,7 +631,7 @@ def analyse_gp(row, pred_m, guess_m, bar, bar_msl, a, b):
     lo, hi = minutes([a])[0], minutes([b])[0]
     rows = []
     for i, kind in turning_points(hp):
-        if not lo <= gx[i] < hi:
+        if not lo - 2 <= gx[i] < hi + 2:      # rough cut; the exact one is below
             continue
         near = [j for j, k in tg if k == kind and abs(gx[j] - gx[i]) <= MAX_SHIFT_MIN]
         if not near:
@@ -642,6 +642,11 @@ def analyse_gp(row, pred_m, guess_m, bar, bar_msl, a, b):
         w = np.abs(gx - gx[j]) <= SEARCH_MIN
         q = fit_extreme(gx[w], hg[w], kind)
         if p is None or q is None:
+            continue
+        # In [a, b) by the predicted time as the page gets it (whole minutes, page_events),
+        # not by the 1-minute grid point: a turn at 23:59 fitted to 23:59.6 is the next
+        # day's on the page (check_parity failed on 2 Dec 2026, St Lucia LW).
+        if not lo <= round(float(p[0])) < hi:
             continue
         rows.append({"gauge": row.sensor_id, "kind": kind, "pred_time": p[0], "meas_time": q[0],
                      "dt_min": round(float(q[0] - p[0]), 1), "pred_h": p[1], "meas_h": q[1],
