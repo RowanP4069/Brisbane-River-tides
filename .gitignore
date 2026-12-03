@@ -9,6 +9,7 @@ output/
 # IDE and tool state that is machine-specific
 .idea/
 .claude/settings.local.json
+.claude/launch.json
 .mcp.json
 
 # Private field media (GoPro raw etc.), never committed: repo is public
