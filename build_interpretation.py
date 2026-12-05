@@ -48,10 +48,18 @@ STATS = {   # stat: (unit, how it is shown)
     # own height zero (not the fitted one), less the Bar's measured-minus-predicted level.
     "new_hw_level_cm": ("cm", "High water on new tides, cm above the guess (on its own datum, Bar's surge taken off)"),
     "new_hw_level_trend": ("cm", "The same, change per metre of the Bar's tide range, cm"),
+    # pair "slope" only (item 26, F14): Colleges Crossing minus Moggill in m AHD, low-flow days.
+    "flood_slope_cm": ("cm", "Upper half of the flood: Colleges Crossing minus Moggill, measured, cm"),
+    "flood_slope_err_cm": ("cm", "Upper half of the flood: that difference, measured minus guessed, cm"),
+    "ebb_slope_err_cm": ("cm", "Ebb: Colleges Crossing minus Moggill, measured minus guessed, cm"),
     # pair "free" only: from the readings alone, against the Bar's measured times (F8).
     "free_gap": ("min", "Low-water delay minus high-water delay, timed from the readings alone, minutes"),
     "free_hw_vs_pub": ("min", "High-water delay after the Bar's measured high water minus MSQ's, timed from the readings alone, minutes"),
 }
+SLOPE_STATS = {"flood_slope_cm": ("rising", False), "flood_slope_err_cm": ("rising", True),
+               "ebb_slope_err_cm": ("falling", True)}
+FLOOD_FROM_M = 1.0     # m AHD at Moggill: the upper half of the flood there
+SLOPE_MIN_SLOTS = 3    # 5-minute slots a tide needs to count
 OPS = {">=": lambda v, x: v >= x, "<=": lambda v, x: v <= x, ">": lambda v, x: v > x,
        "<": lambda v, x: v < x, "abs<=": lambda v, x: abs(v) <= x, "abs>=": lambda v, x: abs(v) >= x}
 
@@ -74,6 +82,27 @@ class Data:
                                  if (d / name).exists() or pair != "free" else [])
             self.summary[pair] = {r["gauge"]: r for r in rows(s)}
             self.events[pair] = rows(e)
+        # Item 26 (F14): slope.csv came with 2026-12-05; older CSV folders lack it.
+        p = d / "slope.csv"
+        self.slope = list(csv.DictReader(p.read_text(encoding="utf-8").splitlines())) if p.exists() else []
+
+    def slope_stat(self, phase, err, since):
+        """Item 26: (cm, tides) Colleges Crossing minus Moggill in m AHD (slope.csv), on low-flow
+        days, in the upper half of the flood (phase rising, Moggill at FLOOD_FROM_M m AHD or
+        more) or anywhere on the ebb (falling): each tide's (run's) mean over its slots, at
+        least SLOPE_MIN_SLOTS, then the mean over tides that start on or after since.
+        err: measured minus guessed instead of measured."""
+        runs = {}
+        for r in self.slope:
+            if r["phase"] != phase or r["low_flow"] != "1":
+                continue
+            if phase == "rising" and float(r["low_m"]) < FLOOD_FROM_M:
+                continue
+            v = float(r["meas_d_m"]) - (float(r["guess_d_m"]) if err else 0.0)
+            runs.setdefault(r["run"], []).append((r["time"], v))
+        vals = [statistics.fmean(v for _, v in rs) * 100 for rs in runs.values()
+                if len(rs) >= SLOPE_MIN_SLOTS and (not since or rs[0][0][:10] >= since)]
+        return (statistics.fmean(vals), len(vals)) if vals else (None, 0)
 
     def short(self, gauge):
         for pair in ("mg", "mp"):
@@ -89,6 +118,9 @@ class Data:
 
     def stat(self, pair, gauge, stat, since=None):
         """(value, number of tides) of one stat at one gauge; (None, 0) if not there."""
+        if stat in SLOPE_STATS:                # pair "slope": slope.csv, no summary rows
+            phase, err = SLOPE_STATS[stat]
+            return self.slope_stat(phase, err, since)
         row = self.summary[pair].get(gauge)
         if stat == "free_gap":
             evs = [e for e in self.events[pair] if e["gauge"] == gauge
@@ -212,7 +244,7 @@ def load_findings(path):
             for k in ("label", "pair", "gauge", "stat"):
                 if k not in g:
                     raise ValueError(f"finding {f['id']}: figure missing {k!r}")
-            if g["pair"] not in PAIRS or g["stat"] not in STATS:
+            if (g["pair"] not in PAIRS and g["pair"] != "slope") or g["stat"] not in STATS:
                 raise ValueError(f"finding {f['id']}: bad pair or stat in {g['label']!r}")
             if "holds" in g:
                 op, _, x = g["holds"].partition(" ")
@@ -223,6 +255,8 @@ def load_findings(path):
                 raise ValueError(f"finding {f['id']}: new_hw_dt needs since")
             if g["stat"].startswith("free_") != (g["pair"] == "free"):
                 raise ValueError(f"finding {f['id']}: free_ stats go with pair free, and only they")
+            if (g["stat"] in SLOPE_STATS) != (g["pair"] == "slope"):
+                raise ValueError(f"finding {f['id']}: slope stats go with pair slope, and only they")
         if f["picture"].get("type") not in PICTURES:
             raise ValueError(f"finding {f['id']}: picture type must be one of {sorted(PICTURES)}")
         done = [k for k in RETIRED if k in f]
@@ -369,7 +403,7 @@ def svg_range(pic, data, narrow=False, stat="range_cm", words=("← smaller tide
     vals = {}
     for si, s in enumerate(series):
         for g in rows:
-            vals[si, g] = data.stat(s["pair"], g, stat, s.get("since"))
+            vals[si, g] = data.stat(s["pair"], g, s.get("stat", stat), s.get("since"))
     allv = [v for v, n in vals.values() if v is not None]
     lo, hi = nice_range(allv, -step, step, step=step)
     W, left, right, top = (400, 132, 390, 44) if narrow else (680, 170, 650, 44)
@@ -461,7 +495,8 @@ def svg_gap(pic, data, narrow=False):
 
 def svg_level(pic, data, narrow=False):
     """Bars (item 26): high water's height above (right) or below (left) the guess, cm, on
-    the guess's own datum with the Bar's surge taken off (new_hw_level_cm), per gauge."""
+    the guess's own datum with the Bar's surge taken off (new_hw_level_cm), per gauge; or,
+    where a series names its own stat (F14: the slope stats), that stat."""
     return svg_range(pic, data, narrow, stat="new_hw_level_cm",
                      words=("← lower (cm)", "higher", "than"), step=5)
 

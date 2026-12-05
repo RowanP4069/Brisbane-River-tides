@@ -69,6 +69,8 @@ Writes (output/ is not committed):
   output/compare/events_gp.csv
   output/compare/summary_free.csv    high and low water timed from the readings alone,
   output/compare/events_free.csv     after the Bar's measured turns (finding F8; chord_turn)
+  output/compare/slope.csv           Colleges Crossing minus Moggill in m AHD, measured and
+                                     guessed, every 5 min both read (finding F14; slope_pairs)
 
 Usage:
   git fetch origin gauge-data          # get the latest readings first
@@ -470,6 +472,64 @@ def chord_turn(x, v, centre, kind, on_change=False, floor=None, d=CHORD_M):
     a = chord_crossing(xs, vs, int(same[0]), -1, level, kind, on_change)
     b = chord_crossing(xs, vs, int(same[-1]), +1, level, kind, on_change)
     return None if a is None or b is None else (a + b) / 2
+
+
+SLOPE_LOW, SLOPE_HIGH = "E1764", GUESS_GAUGE   # item 26: Moggill and Colleges Crossing, both m AHD
+SLOPE_STEP = "5min"
+SLOPE_FILL = 2       # steps a reading is carried to the next slot (15 min, the BoM collection rate)
+WEIR_GAUGE, WEIR_MAX_M = "540199", 7.00   # Mt Crosby weir pool (BoM, LGH): low flow at or below
+
+
+def low_flow_days(ref):
+    """Item 26: days of low flow over Mt Crosby Weir: the weir pool (BoM 540199) at most
+    WEIR_MAX_M all day and all the day before. A set of 'YYYY-MM-DD'."""
+    r = read_branch(ref, "bom")
+    r = r[(r.gauge == WEIR_GAUGE)].dropna(subset=["value_m"])
+    if r.empty:
+        return set()
+    top = r.groupby(r.time.dt.floor("D")).value_m.max()
+    prev = top.shift(1, freq="D").reindex(top.index)
+    ok = (top <= WEIR_MAX_M) & (prev <= WEIR_MAX_M)
+    return {f"{d:%Y-%m-%d}" for d in top.index[ok]}
+
+
+def slope_pairs(meta, guess, readings, bar, bar_msl, floor_high, low_days=frozenset()):
+    """Item 26 (finding F14): the water surface from Moggill up to Colleges Crossing, in m AHD.
+
+    Every 5-minute slot with a reading at both gauges (each carried at most 15 min) and
+    Colleges Crossing above its floor: the measured difference (Colleges Crossing minus
+    Moggill), the Guesswork page's difference at the same minute (its heights plus each
+    place's LAT in m AHD), and whether the tide is rising at Moggill (the guess model 10
+    min on is higher). run numbers each rising or falling stretch, so a finding can count
+    tides; low_flow is 1 on a day in low_days (low_flow_days). Not on the Comparisons
+    page. Returns a DataFrame (empty if either is missing)."""
+    cols = ["time", "phase", "run", "low_flow", "low_m", "high_m", "meas_d_m", "guess_d_m"]
+    if not {SLOPE_LOW, SLOPE_HIGH} <= set(meta.sensor_id):
+        return pd.DataFrame(columns=cols)
+
+    def series(sid):
+        r = readings[readings.gauge == sid].set_index("time").value_m.sort_index()
+        r = r[~r.index.duplicated()]
+        return r.resample(SLOPE_STEP).mean().interpolate(limit=SLOPE_FILL, limit_area="inside")
+    both = pd.concat({"low_m": series(SLOPE_LOW), "high_m": series(SLOPE_HIGH)}, axis=1).dropna()
+    both = both[both.high_m > floor_high + FLOOR_MARGIN_M]
+    if both.empty:
+        return pd.DataFrame(columns=cols)
+    t = pd.DatetimeIndex(both.index)
+    rows = [meta.index[meta.sensor_id == s][0] for s in (SLOPE_LOW, SLOPE_HIGH)]
+    pts = guess.loc[rows, MODEL_COLS].astype(float).reset_index(drop=True)
+    ahd = meta.loc[rows, "lat_ahd_m"].to_numpy(float)
+    h = heights(bar, t, pts, bar_msl) + ahd
+    ahead = heights(bar, t + pd.Timedelta(minutes=10), pts, bar_msl)[:, 0] + ahd[0]
+    out = both.reset_index(names="time")
+    out["phase"] = np.where(ahead > h[:, 0], "rising", "falling")
+    # A new run where the phase changes or the readings break for over an hour.
+    brk = (out.phase != out.phase.shift()) | (out.time.diff() > pd.Timedelta(hours=1))
+    out["run"] = brk.cumsum()
+    out["low_flow"] = out.time.dt.strftime("%Y-%m-%d").isin(low_days).astype(int)
+    out["meas_d_m"] = out.high_m - out.low_m
+    out["guess_d_m"] = h[:, 1] - h[:, 0]
+    return out[cols]
 
 
 def free_timing(meta, readings, bar_1min, bar, floors):
@@ -899,6 +959,9 @@ def main():
     for r in free.itertuples():
         print(f"{r.short:18} HW {fmt(r.hw_delay_min, '6.1f')} ({r.n_hw:2d})  LW {fmt(r.lw_delay_min, '6.1f')} ({r.n_lw:2d})"
               f"  gap {fmt(r.gap_min, '+5.1f')} ± {fmt(r.gap_2se_min, '3.1f')}  MSQ gap {r.pub_gap_min:+5.1f}")
+    # F14 (item 26): Moggill to Colleges Crossing, measured and guessed (not on the page).
+    slope_pairs(meta, guess, readings, bar, bar_msl, GUESS_FLOOR_M, low_flow_days(args.ref)).to_csv(
+        out / "slope.csv", index=False, float_format="%.3f", date_format="%Y-%m-%d %H:%M")
     for k, suffix in [("mp", ""), ("mg", "_guess"), ("gp", "_gp")]:
         summary[k].to_csv(out / f"summary{suffix}.csv", index=False, float_format="%.3f")
         e = [x for x in events[k] if not x.empty]

@@ -808,3 +808,64 @@ stat = "new_hw_level_trend"
 since = "2026-12-05"
 holds = "abs<= 5"
 min_n = 20
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F14"
+kind = "hypothesis"
+written = "2026-12-05"
+headline = "On the flood the water at Colleges Crossing stands lower than at Moggill"
+body = [
+  "Moggill and Colleges Crossing both read in metres AHD, so the difference between them is the real slope of the water over that reach. On low-flow days from 22 to 30 November 2026, in the upper half of the flood (Moggill at 1.0 m AHD or more and rising), the water at Colleges Crossing stood on average 13 cm lower than at Moggill (9 tides): the tide pushes up the river, and the far end is still catching up. On the ebb it slopes the other way: Colleges Crossing stood on average 27 cm higher (20 ebbs).",
+  "The Guesswork page's guesses as published on the morning of 5 December 2026 had the flood slope about 10 cm too high, so the water was guessed level or uphill toward Colleges Crossing for most of the flood, and the ebb slope about 11 cm too steep. The guesses above Kholo Creek were refitted the same day using every Colleges Crossing reading, not only the high waters.",
+]
+statement = "With the refitted guesses, the guessed difference between Colleges Crossing and Moggill matches the measured one, on the flood and on the ebb."
+wrong_if = "after 20 or more new low-flow tides from 5 December 2026, measured minus guessed averages more than 3 cm either way, in the upper half of the flood or on the ebb."
+in_sample_until = "2026-12-04"
+detail = [
+  "Each 5-minute slot with a reading at both gauges counts, with Colleges Crossing above the level it can't read below (0.59 m AHD), so on the ebb only its upper part. A tide is one rising or falling stretch with at least 3 such slots; its average is one value. Low-flow days: the Mt Crosby weir pool (BoM 540199) at most 7.00 m all day and the day before. On days with fresh water over the weir, Colleges Crossing stands higher on the flood too.",
+  "Heights on the Guesswork page are each place's own LAT, which steps from station to station (Moggill's LAT is 1.09 m below AHD, Kholo Creek's 0.94 m), so slopes are only real in the m AHD view.",
+  "Above Kholo Creek the project makes no predictions, only guesses and dated hypotheses (the rule of 14 Nov 2026).",
+]
+links = ['Guesswork page: <a href="guesswork.html">choose Height: m AHD</a>. Roadmap item 26 and watch list item 34.']
+[finding.picture]
+type = "level"
+gauges = ["540063"]
+series = [{pair = "slope", stat = "flood_slope_err_cm", label = "Upper flood, measured minus guess"}, {pair = "slope", stat = "ebb_slope_err_cm", label = "Ebb, measured minus guess"}]
+vs = "our guess"
+caption = "Colleges Crossing minus Moggill in m AHD, measured minus guessed, low-flow days. Hover or tap a bar for the number of tides."
+alt = "Bar chart: the measured difference between Colleges Crossing and Moggill against the guessed one, on the flood and on the ebb."
+[[finding.figures]]
+label = "Upper flood, Colleges Crossing minus Moggill, measured"
+pair = "slope"
+gauge = "540063"
+stat = "flood_slope_cm"
+then = -13.2
+[[finding.figures]]
+label = "Upper flood, measured minus guessed (all low-flow tides)"
+pair = "slope"
+gauge = "540063"
+stat = "flood_slope_err_cm"
+then = -9.8
+[[finding.figures]]
+label = "Ebb, measured minus guessed (all low-flow tides)"
+pair = "slope"
+gauge = "540063"
+stat = "ebb_slope_err_cm"
+then = -10.8
+[[finding.figures]]
+label = "Upper flood, new tides from 5 Dec"
+pair = "slope"
+gauge = "540063"
+stat = "flood_slope_err_cm"
+since = "2026-12-05"
+holds = "abs<= 3"
+min_n = 20
+[[finding.figures]]
+label = "Ebb, new tides from 5 Dec"
+pair = "slope"
+gauge = "540063"
+stat = "ebb_slope_err_cm"
+since = "2026-12-05"
+holds = "abs<= 3"
+min_n = 20
