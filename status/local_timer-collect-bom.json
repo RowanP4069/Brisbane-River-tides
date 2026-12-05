@@ -2,14 +2,14 @@
  "version": 1,
  "collector": "local_timer",
  "job": "collect-bom",
- "run_time": "2026-12-06 09:18",
+ "run_time": "2026-12-06 09:32",
  "sources": [
   {
    "source": "bom",
    "fetched": 32,
-   "new_or_changed": 16,
+   "new_or_changed": 12,
    "result": "ok",
-   "newest_reading": "2026-12-06 08:59"
+   "newest_reading": "2026-12-06 09:14"
   },
   {
    "source": "bom_filled",
@@ -21,8 +21,10 @@
   },
   {
    "source": "msq_bar",
-   "result": "failed",
-   "error_class": "network"
+   "fetched": 10078,
+   "new_or_changed": 31,
+   "result": "ok",
+   "newest_reading": "2026-12-06 09:28"
   }
  ],
  "steps": [
@@ -32,8 +34,7 @@
   },
   {
    "step": "fetch:msq_bar",
-   "result": "failed",
-   "error_class": "network"
+   "result": "ok"
   },
   {
    "step": "pull",
