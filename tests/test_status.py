@@ -145,6 +145,62 @@ class CommandLine(unittest.TestCase):
             pub = json.loads((out / "local_timer-collect-bom.json").read_text())
             self.assertEqual(pub["run_time"], "2026-11-29 11:17")   # written despite the heartbeat
 
+    def test_fill_delivery_kept_until_the_next(self):
+        """A source a job touches only sometimes (the timer delivering a 540063 fill) keeps
+        its last entry, with its own time, through the job's ordinary runs."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            out, priv, plain, fill = d / "status", d / "private", d / "plain.json", d / "fill.json"
+            ok = {"ok": True, "fetched": 30, "new_or_changed": 3, "newest_reading": "2026-12-05 06:59"}
+            plain.write_text(json.dumps({"sources": {"bom": ok, "msq_bar": ok}}))
+            fill.write_text(json.dumps({"sources": {"bom_filled": {
+                "ok": True, "fetched": 40, "new_or_changed": 40, "newest_reading": "2026-12-05 02:05"}}}))
+            common = ["--collector", "local_timer", "--job", "collect-bom", "--private-dir", str(priv),
+                      "--out", str(out), "--step", "pull=ok", "--heartbeat", "60"]
+            pub_path = out / "local_timer-collect-bom.json"
+            pub = lambda: json.loads(pub_path.read_text())
+            by = lambda: {s["source"]: s for s in pub()["sources"]}
+            self.run_status("write", *common, "--results", str(plain), "--run-time", "2026-12-05 07:02")
+            # The delivery run: quiet, but it touched a new source, so the heartbeat can't skip it.
+            self.run_status("write", *common, "--results", str(plain), "--results", str(fill),
+                            "--step", "deliver_fill=ok", "--run-time", "2026-12-05 07:17")
+            self.assertEqual(pub()["run_time"], "2026-12-05 07:17")
+            self.assertNotIn("run_time", by()["bom_filled"])
+            # The next ordinary run: written (its sources differ), the fill carried with its own time.
+            self.run_status("write", *common, "--results", str(plain), "--run-time", "2026-12-05 07:32")
+            self.assertEqual(pub()["run_time"], "2026-12-05 07:32")
+            self.assertEqual(by()["bom_filled"], {"source": "bom_filled", "fetched": 40, "new_or_changed": 40,
+                                                  "result": "ok", "newest_reading": "2026-12-05 02:05",
+                                                  "run_time": "2026-12-05 07:17"})
+            self.assertNotIn("run_time", by()["bom"])
+            # Quiet runs after it: heartbeat as before; the carried entry keeps its time.
+            self.run_status("write", *common, "--results", str(plain), "--run-time", "2026-12-05 07:47")
+            self.assertEqual(pub()["run_time"], "2026-12-05 07:32")
+            self.run_status("write", *common, "--results", str(plain), "--run-time", "2026-12-05 08:47")
+            self.assertEqual(pub()["run_time"], "2026-12-05 08:47")
+            self.assertEqual(by()["bom_filled"]["run_time"], "2026-12-05 07:17")
+            status.check_public(pub())
+            # Counted once, on the run that delivered it.
+            daily = (out / "daily" / "local_timer-collect-bom-2026-12.csv").read_text()
+            self.assertIn("2026-12-05,bom_filled,1,1,0,0", daily)
+            # The next delivery replaces the carried entry.
+            self.run_status("write", *common, "--results", str(plain), "--results", str(fill),
+                            "--step", "deliver_fill=ok", "--run-time", "2026-12-06 07:17")
+            self.assertNotIn("run_time", by()["bom_filled"])
+
+    def test_carry_forward_drops_what_doesnt_pass(self):
+        rec, _ = status.build_public("local_timer", "collect-bom", "2026-12-05 08:02",
+                                     {"bom": {"ok": True, "fetched": 1, "new_or_changed": 1}}, [])
+        prev = {"version": 1, "collector": "local_timer", "job": "collect-bom", "run_time": "2026-12-05 07:47",
+                "sources": [{"source": "bom_filled", "result": "ok", "fetched": 1, "new_or_changed": 1}],
+                "steps": []}
+        self.assertEqual(status.carry_forward(rec, prev)["sources"][1]["run_time"], "2026-12-05 07:47")
+        for bad in ({**prev, "sources": [{"source": "retired_source", "result": "ok"}]},
+                    {**prev, "sources": [{"source": "bom_filled", "result": "ok", "note": "/mnt/disk2"}]},
+                    {**prev, "sources": [{"source": "bom_filled", "result": "ok", "run_time": "yesterday"}]},
+                    {"garbage": True}):
+            self.assertEqual(status.carry_forward(rec, bad), rec)
+
     def test_actions_daily_without_private(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)

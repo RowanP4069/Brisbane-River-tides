@@ -23,8 +23,10 @@ With a private record, the public daily file is rebuilt from it, so runs that ne
 their own push (a failed pull, say) are still counted. previous_push is the most recent
 push attempt, carried forward until the next one. Without one (GitHub Actions),
 today's counts are updated in place. --heartbeat N skips the public files when the last
-public run is under N minutes old and nothing failed, a previous push included (for quiet
-timer runs). push: records a push result
+public run is under N minutes old, nothing failed, a previous push included, and the run
+touched the same sources as the last one (for quiet timer runs). The public file keeps,
+with its own run_time, the last entry for any active source the run didn't touch, so a
+source a job touches only sometimes keeps its last successful run. push: records a push result
 privately; the next write reports it as the step previous_push.
 
 Uses only the standard library.
@@ -172,10 +174,13 @@ def check_public(record):
     _one_of(record["job"], JOBS, "job")
     _time(record["run_time"])
     for s in record["sources"]:
-        if not set(s) <= {"source", "result", "fetched", "new_or_changed", "newest_reading", "error_class"}:
+        if not set(s) <= {"source", "result", "fetched", "new_or_changed", "newest_reading", "error_class",
+                          "run_time"}:
             raise Invalid("source keys")
         _one_of(s["source"], active, "source")
         _one_of(s["result"], RESULTS, "result")
+        if "run_time" in s:
+            _time(s["run_time"])
         for k in ("fetched", "new_or_changed"):
             if k in s:
                 _count(s[k])
@@ -189,6 +194,38 @@ def check_public(record):
         public_step(st["step"], st["result"], st.get("error_class"), active)
         if "error_class" in st:
             _one_of(st["error_class"], ERROR_CLASSES, "error class")
+
+
+def carry_forward(record, previous):
+    """The record to publish: this run's entries, plus the previous file's entry for any
+    active source this run didn't touch, stamped with its own run_time. A job that
+    touches a source only on some runs (the timer delivering a 540063 fill) would
+    otherwise drop it from its file at the next run, and the page would lose its last
+    successful run. Carried entries go into the published file only, never into the
+    daily counts or the private record. A previous file that doesn't pass is ignored."""
+    try:
+        check_public(previous)
+        _, active = known_ids()
+        have = {s["source"] for s in record["sources"]}
+        carried = [{**s, "run_time": s.get("run_time", previous["run_time"])}
+                   for s in previous["sources"] if s["source"] not in have and s["source"] in active]
+        if not carried:
+            return record
+        out = {**record, "sources": sorted(record["sources"] + carried, key=lambda s: s["source"])}
+        check_public(out)
+        return out
+    except (Invalid, KeyError, TypeError):
+        return record
+
+
+def same_sources(record, previous):
+    """Whether this run touched the same sources as the previous file's own run
+    (carried entries, which have their own run_time, don't count)."""
+    try:
+        prev = {s["source"] for s in previous["sources"] if "run_time" not in s}
+    except (KeyError, TypeError):
+        return False
+    return {s["source"] for s in record["sources"]} == prev
 
 
 # ---- files --------------------------------------------------------------------------
@@ -311,15 +348,22 @@ def cmd_write(args):
     out = Path(args.out)
     pub = out / f"{args.collector}-{args.job}.json"
     failed = any(x["result"] == "failed" for x in record["sources"] + record["steps"])
-    if args.heartbeat and pub.exists() and not failed:   # failures always go out at once
+    try:
+        previous = json.loads(pub.read_text()) if pub.exists() else None
+    except ValueError:
+        previous = None
+    # Failures always go out at once, and so does a run that touched a source the
+    # previous run didn't (a fill delivery), or it would never be published.
+    if args.heartbeat and previous and not failed and same_sources(record, previous):
         try:
-            last = datetime.strptime(json.loads(pub.read_text())["run_time"], "%Y-%m-%d %H:%M")
+            last = datetime.strptime(previous["run_time"], "%Y-%m-%d %H:%M")
             cur = datetime.strptime(record["run_time"], "%Y-%m-%d %H:%M")
             if cur - last < timedelta(minutes=args.heartbeat):
                 return
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, TypeError):
             pass
-    write_atomic(pub, json.dumps(record, indent=1) + "\n")
+    published = carry_forward(record, previous) if previous else record
+    write_atomic(pub, json.dumps(published, indent=1) + "\n")
     month = record["run_time"][:7]
     daily = out / "daily" / f"{args.collector}-{args.job}-{month}.csv"
     if pdir is not None:      # rebuilt from the private record: every run counts

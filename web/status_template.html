@@ -39,7 +39,7 @@
   .strip { display:inline-flex; gap:2px; vertical-align:middle; }
   .strip span { width:14px; height:14px; border-radius:2px; display:inline-block; border:1px solid transparent; }
   .c-full { background:#3d8b40; } .c-part { background:#e0a43a; } .c-low { background:#c2453a; }
-  .c-none { background:#eceff1; border-color:#cfd6db !important; } .c-count { background:#90a4b4; }
+  .c-none { background:#eceff1; border-color:#cfd6db !important; } .c-count { background:#a9d4ab; }
   .c-today { outline:1px dashed var(--muted); outline-offset:1px; }
   .detail { padding:4px 12px 12px; overflow-x:auto; }
   table { border-collapse:collapse; width:100%; font-size:12px; }
@@ -83,7 +83,7 @@
     <span><span class="strip"><span class="c-full"></span></span> 90% or more of expected</span>
     <span><span class="strip"><span class="c-part"></span></span> 50–90%</span>
     <span><span class="strip"><span class="c-low"></span></span> under 50%</span>
-    <span><span class="strip"><span class="c-count"></span></span> counted (no expected rate)</span>
+    <span><span class="strip"><span class="c-count"></span></span> readings saved (no expected rate)</span>
     <span><span class="strip"><span class="c-none"></span></span> nothing / not judged or collected yet</span>
   </div>
   <div id="sources"></div>
@@ -129,6 +129,7 @@ function validRecord(r, active) {
   for (const s of r.sources) {
     if (!active.has(s.source) || !RESULTS.has(s.result)) return false;
     if (s.newest_reading != null && !TIME_RE.test(s.newest_reading)) return false;
+    if (s.run_time != null && !TIME_RE.test(s.run_time)) return false;
     if (s.error_class != null && !CLASSES.has(s.error_class)) return false;
   }
   for (const s of r.steps) {
@@ -142,7 +143,7 @@ function validRecord(r, active) {
 function sourceStatus(src, records, nowMs) {
   const runs = [];
   for (const r of records) for (const s of r.sources)
-    if (s.source === src.id) runs.push({run: r, s, t: tms(r.run_time)});
+    if (s.source === src.id) runs.push({run: r, s, t: tms(s.run_time || r.run_time)});   // own time: carried forward
   runs.sort((a, b) => b.t - a.t);
   const okRun = runs.find(x => x.s.result !== "failed");
   const last = runs[0];
@@ -240,7 +241,9 @@ function render(records, live) {
       if (u.state === "silent") silent.push(u);
     }
     det.append(tbl);
-    if (st.last) {
+    if (st.last && st.last.s.run_time) {   // carried forward: the steps belong to a later run
+      det.append(el("p", "steps", `Latest run ${short(st.last.s.run_time)} (${DATA.meta.collectors[st.last.run.collector] || st.last.run.collector}): ${st.last.s.result.replace("_", " ")}`));
+    } else if (st.last) {
       const p = el("p", "steps");
       p.append(`Latest run ${short(st.last.run.run_time)} (${DATA.meta.collectors[st.last.run.collector] || st.last.run.collector}): `);
       st.last.run.steps.forEach((s, i) => {
