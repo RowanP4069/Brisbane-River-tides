@@ -8,7 +8,17 @@
 # they work the same for a source that keeps a week and one that keeps only its
 # latest reading. The status page also shows the buffer: retention minus that age.
 #
-# expected (readings per unit per day) is one of:
+# Coverage (the 7-day strip) is judged against wanted_interval: how often we want a
+# reading from each unit, whatever the source sends. A day's coverage is the share of it
+# not lost to gaps: a gap between two readings longer than 1.5 x the wanted interval loses
+# everything after the first wanted interval (one missed 15-minute reading loses 15 min).
+# wanted_by_unit sets another interval for some units (gauges above the tidal reach,
+# where 3-hourly is enough). Units with no wanted interval (event_units, count_only
+# sources) are counted, not judged. A day is flagged when its longest gap is over
+# gap_flag_after (or 1.5 x the wanted interval, if longer): one long gap can lose a tide
+# turn even on a day that is mostly covered. Collection keeps everything the source sends.
+#
+# expected (the unit's usual readings per day, shown in the detail, not judged) is one of:
 #   a number           a fixed rate (the Bar every minute: 1440)
 #   "median_count"     the unit's own median daily count over expected_window_days
 #                      (for sources whose gaps are normal at the source, collected in full)
@@ -24,7 +34,8 @@ version = 1
 
 [defaults]
 expected_window_days = 14   # days used for median_count and median_interval
-learning_days = 3           # a unit with fewer days of data than this isn't judged yet
+learning_days = 3           # a unit with fewer days of data than this has no usual rate yet
+gap_flag_after = "1h"       # flag a day whose longest gap is longer than this
 
 [collectors.github_actions]
 name = "GitHub Actions"
@@ -44,6 +55,7 @@ cadence = "1d"
 units_from = "collect_gauges.py BCC_GAUGES"
 value_units = "m AHD"
 expected = "median_count"
+wanted_interval = "10min"
 retention_at_source = "72h"
 recoverable = true
 warn_after = "36h"
@@ -61,6 +73,7 @@ cadence = "15min"
 units_from = "collect_gauges.py MSQ_BAR_GAUGE"
 value_units = "m above LAT"
 expected = 1440
+wanted_interval = "10min"   # collected every minute; 10 min is what the pages rely on
 retention_at_source = "7d"
 recoverable = true
 warn_after = "2d"
@@ -78,6 +91,7 @@ cadence = "1d"
 units_from = "collect_gauges.py CDS_SITES"
 value_units = "m above LAT"
 expected = 144
+wanted_interval = "10min"
 retention_at_source = "7d"
 recoverable = true
 warn_after = "2d"
@@ -96,11 +110,36 @@ units_from = "gauge-data:bom/stations.csv"
 value_units = "m AHD or m LGH, per gauge"
 expected = "median_interval"
 event_units = ["540063"]
+wanted_interval = "15min"
 retention_at_source = "0min"   # the bulletin holds only each gauge's latest reading
 recoverable = false            # except 540063, from the web table (bom_filled)
 warn_after = "1h"
 alert_after = "24h"
 unit_silent_after = "8h"
+
+# Above the tidal reach (Brisbane above the weir ruin, Bremer above Lynch's Crossing):
+# freshwater indicators, where 3-hourly is enough.
+[source.wanted_by_unit]
+"040387" = "3h"
+"040441" = "3h"
+"540139" = "3h"
+"540150" = "3h"
+"540177" = "3h"
+"540178" = "3h"
+"540182" = "3h"
+"540183" = "3h"
+"540188" = "3h"
+"540199" = "3h"
+"540256" = "3h"
+"540257" = "3h"
+"540261" = "3h"
+"040702" = "3h"
+"540157" = "3h"
+"540216" = "3h"
+"540314" = "3h"
+"540388" = "3h"
+"540504" = "3h"
+"540574" = "3h"
 
 [[source]]
 id = "bom_filled"

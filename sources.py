@@ -23,7 +23,7 @@ STATUSES = {"active", "planned"}
 KINDS = {"gauge", "report", "camera", "observation"}
 EXPECTED_RULES = {"median_count", "median_interval", "count_only"}
 DURATION_KEYS = ("cadence", "retention_at_source", "warn_after", "alert_after",
-                 "unit_silent_after")
+                 "unit_silent_after", "wanted_interval")
 # Keys an active source must have; unit_silent_after only where units have readings.
 ACTIVE_REQUIRED = ("name", "kind", "status", "stored_at", "collectors", "cadence",
                    "expected", "retention_at_source", "recoverable", "warn_after",
@@ -48,6 +48,11 @@ def check(data):
     if data.get("version") != 1:
         errs.append("version must be 1")
     collectors = data.get("collectors", {})
+    try:
+        if duration(data.get("defaults", {}).get("gap_flag_after", "")) is None:
+            raise ValueError("can't be forever")
+    except ValueError as e:
+        errs.append(f"defaults: gap_flag_after: {e}")
     ids = set()
     for i, s in enumerate(data.get("source", [])):
         sid = s.get("id") or f"source #{i + 1}"
@@ -70,6 +75,19 @@ def check(data):
             errs.append(f"{where} expected must be a positive number or one of {sorted(EXPECTED_RULES)}")
         if s.get("kind") == "gauge" and "unit_silent_after" not in s and exp != "count_only":
             errs.append(f"{where} missing unit_silent_after")
+        # Coverage is judged against wanted_interval: every source with readings to judge.
+        if exp != "count_only" and "wanted_interval" not in s:
+            errs.append(f"{where} missing wanted_interval")
+        by_unit = s.get("wanted_by_unit", {})
+        if not isinstance(by_unit, dict):
+            errs.append(f"{where} wanted_by_unit must be a table of unit = duration")
+            by_unit = {}
+        for u, v in by_unit.items():
+            try:
+                if not duration(v):
+                    raise ValueError("must be more than 0")
+            except (ValueError, TypeError) as e:
+                errs.append(f"{where} wanted_by_unit {u}: {e}")
         d = {}
         for k in DURATION_KEYS:
             if k in s:
@@ -80,6 +98,8 @@ def check(data):
         if d.get("warn_after") and d.get("alert_after") and d["warn_after"] >= d["alert_after"]:
             errs.append(f"{where} warn_after must be shorter than alert_after")
         # A recoverable source should alert while its readings can still be fetched.
+        if "wanted_interval" in d and not d["wanted_interval"]:
+            errs.append(f"{where} wanted_interval must be more than 0")
         ret = d.get("retention_at_source")
         if s.get("recoverable") and ret and d.get("alert_after") and d["alert_after"] >= ret:
             errs.append(f"{where} alert_after must be shorter than retention_at_source")

@@ -3,14 +3,16 @@
 
 One row per data source in data/sources.toml: whether its collection is keeping up,
 when it last ran, the newest reading, how much the source still holds (the buffer), and
-a coverage strip for the last 7 days; each row opens to its detail (item 17g): where the
+a coverage strip for the last 7 days (readings at the interval we want, and each day's
+longest gap); each row opens to its detail (item 17g): where the
 data is stored and since when, how many units are reporting, a table of the units
 (gauges, sites), the runs per day over the last 7 days and the source's rules. Planned
 sources show as placeholder rows.
 
 Two halves:
   - Built here, from the data branches: per-unit daily counts over the last
-    expected_window_days, the expected rate (the rules in data/sources.toml), each
+    expected_window_days, daily coverage against each unit's wanted interval, the
+    unit's usual rate (the rules in data/sources.toml, shown, not judged), each
     unit's newest reading, and which units have gone silent. These are as of the build.
   - Worked out by the page when it opens: the age of each source's last successful
     collector run and its status (ok, warn, alert), from the status/ files on the data
@@ -26,6 +28,7 @@ Usage:
   python build_status.py --gauge-ref origin/gauge-data --reports-ref origin/reports
 """
 import argparse
+import bisect
 import csv
 import io
 import json
@@ -157,6 +160,33 @@ def expected_per_day(rule, times, window_start, today_start, unit, event_units, 
     return None
 
 
+def day_coverage(times, start, end, step):
+    """(covered share of start..end, longest gap in minutes) for sorted reading times.
+
+    A gap between readings longer than 1.5 x step loses everything after the first step;
+    shorter gaps lose nothing (readings jitter around the interval). end (the day's end,
+    or the source's newest reading) counts as a reading when there's none after it; with
+    no reading before the day, its start doesn't, so a unit with no readings scores 0.
+    The longest gap is the whole gap, even where it runs past midnight.
+    """
+    tol = 1.5 * step
+    i, j = bisect.bisect_left(times, start), bisect.bisect_left(times, end)
+    head = times[i - 1] if i > 0 else None          # None: no reading before the day
+    pts = [head or start] + times[i:j] + ([times[j]] if j < len(times) else [end])
+    lost, longest = timedelta(0), timedelta(0)
+    for k, (a, b) in enumerate(zip(pts, pts[1:])):
+        if b <= start or a >= end:
+            continue
+        longest = max(longest, b - a)
+        if b - a > tol:
+            credit = timedelta(0) if k == 0 and head is None else step   # the day's start isn't a reading
+            lo, hi = max(a + credit, start), min(b, end)
+            if hi > lo:
+                lost += hi - lo
+    span = (end - start).total_seconds()
+    return 1 - lost.total_seconds() / span, longest.total_seconds() / 60
+
+
 def unit_entry(unit, name, times, src, defaults, now, source_newest):
     window = defaults["expected_window_days"]
     today = datetime(now.year, now.month, now.day)
@@ -173,18 +203,27 @@ def unit_entry(unit, name, times, src, defaults, now, source_newest):
     exp = expected_per_day(src["expected"], times, window_start, today, unit, event_units, upto)
     learning = data_days < defaults["learning_days"] and src["expected"] != "count_only" \
         and unit not in event_units
+    # Coverage: against the interval we want from this unit, not its usual rate.
+    wanted = None
+    if src["expected"] != "count_only" and unit not in event_units:
+        w = src.get("wanted_by_unit", {}).get(unit, src.get("wanted_interval"))
+        wanted = source_defs.duration(w) if w else None
+    flag_after = source_defs.duration(defaults["gap_flag_after"])
     strip = []
     for d in range(STRIP_DAYS - 1, -1, -1):
         day = today - timedelta(days=d)
         n = sum(1 for t in recent if day <= t < day + timedelta(days=1))
         end = min(day + timedelta(days=1), upto)
-        judged = bool(exp) and not learning
-        pending = judged and end <= day
-        frac = max((end - day).total_seconds() / 86400, 1 / 96)
-        cov = round(min(n / (exp * frac), 1.5), 3) if judged and not pending else None
-        cell = {"date": day.strftime("%Y-%m-%d"), "n": n, "coverage": cov}
+        pending = bool(wanted) and end <= day
+        cell = {"date": day.strftime("%Y-%m-%d"), "n": n, "coverage": None}
         if pending:
             cell["pending"] = True
+        elif wanted:
+            cov, gap = day_coverage(times, day, end, wanted)
+            cell["coverage"] = round(cov, 3)
+            cell["gap_min"] = round(gap)
+            if gap > max(flag_after, 1.5 * wanted).total_seconds() / 60:
+                cell["gap_flag"] = True
         strip.append(cell)
     newest = max(times) if times else None
     silent_after = src.get("unit_silent_after")
@@ -199,6 +238,7 @@ def unit_entry(unit, name, times, src, defaults, now, source_newest):
         state = "ok"
     return {"unit": unit, "name": name, "newest": newest.strftime("%Y-%m-%d %H:%M") if newest else None,
             "expected_per_day": round(exp, 1) if exp and not learning else None,
+            "wanted": src.get("wanted_by_unit", {}).get(unit, src.get("wanted_interval")) if wanted else None,
             "state": state, "strip": strip}
 
 
@@ -309,7 +349,7 @@ def build_payload(refs, now, built=None):
             continue
         for k in ("stored_at", "collectors", "cadence", "retention_at_source", "recoverable",
                   "warn_after", "alert_after", "unit_silent_after", "expected", "value_units",
-                  "event_units"):
+                  "event_units", "wanted_interval", "wanted_by_unit"):
             if k in src:
                 entry[k] = src[k]
         times, names = readings(src["id"], refs, months)
@@ -324,6 +364,7 @@ def build_payload(refs, now, built=None):
         out_sources.append(entry)
     meta = {"timezone": "AEST (UTC+10)", "now": now.strftime("%Y-%m-%d %H:%M"),
             "window_days": window, "strip_days": STRIP_DAYS,
+            "gap_flag_after": defaults["gap_flag_after"],
             "collectors": {k: v["name"] for k, v in data["collectors"].items()},
             "status_urls": {b: RAW + b + "/status/" for b in refs},
             # The files the page fetches live (raw.githubusercontent can't list a folder).
