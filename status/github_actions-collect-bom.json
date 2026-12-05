@@ -2,14 +2,14 @@
  "version": 1,
  "collector": "github_actions",
  "job": "collect-bom",
- "run_time": "2026-12-05 09:11",
+ "run_time": "2026-12-05 14:16",
  "sources": [
   {
    "source": "bom",
    "fetched": 32,
-   "new_or_changed": 17,
+   "new_or_changed": 9,
    "result": "ok",
-   "newest_reading": "2026-12-05 08:59"
+   "newest_reading": "2026-12-05 13:58"
   }
  ],
  "steps": [
