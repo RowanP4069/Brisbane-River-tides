@@ -35,7 +35,7 @@ version = 1
 [defaults]
 expected_window_days = 14   # days used for median_count and median_interval
 learning_days = 3           # a unit with fewer days of data than this has no usual rate yet
-gap_flag_after = "1h"       # flag a day whose longest gap is longer than this
+gap_flag_after = "2h"       # flag a day whose longest gap is longer than this (1h marked most BCC and BoM days)
 
 [collectors.github_actions]
 name = "GitHub Actions"
