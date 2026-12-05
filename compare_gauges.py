@@ -95,9 +95,11 @@ import numpy as np
 import pandas as pd
 
 from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, _bracket, add_corrections, apply_guess_lag_ratio, bar_turns,
-                         apply_guess_carry, apply_guess_lags, apply_guess_ratios, guess_carry, guess_lag_table,
+                         apply_guess_carry, apply_guess_lags, apply_guess_msl, apply_guess_ratios, guess_carry,
+                         guess_lag_table,
                          guess_ratio_table, heights,
-                         lat_in_ahd, load_bars, load_guesses, load_stations, range_payload, to_json, write_html)
+                         lat_in_ahd, load_bars, load_guesses, load_stations, msl_anchors, range_payload, to_json,
+                         write_html)
 import rivers
 
 # The three pairs the page can compare (item 30): measured vs predicted, measured vs
@@ -223,6 +225,7 @@ def gauge_list(stations, guesses):
     guess = apply_guess_lag_ratio(pred.copy(), guesses, kholo)
     guess, _ = apply_guess_ratios(guess, guesses, stations)
     guess, _ = apply_guess_carry(guess, guesses, stations, kholo)
+    guess = apply_guess_msl(guess, guesses, stations, kholo)
     guess, _ = apply_guess_lags(guess, guesses, stations)
     pred, guess = pred[MODEL_COLS].copy(), guess[MODEL_COLS].copy()
     pred.loc[above, MODEL_COLS] = np.nan
@@ -238,6 +241,20 @@ def gauge_list(stations, guesses):
     return meta, pred, guess
 
 
+def msl_ids(km, G, stations, kholo):
+    """Item 26: the G-msl rows behind the mean level at km (the anchors either side, or the
+    last two beyond the last), none below the first anchor (river_tides.msl_anchors)."""
+    rows = sorted((float(r.km), r.id) for r in G.itertuples() if r.id.startswith("G-msl-"))
+    if not rows:
+        return []
+    lo = msl_anchors(G, stations, kholo)[0][0]
+    if km <= lo + 1e-9:
+        return []
+    if km > rows[-1][0] + 1e-9:
+        return [i for _, i in rows[-2:]]
+    return _bracket(km, rows)
+
+
 def guesses_used(km, guesses, stations):
     """ids of the guesses.csv rows behind the guess model at km: above Kholo Creek G-lag,
     the G-lag-<place> rows above it, G-ratio-spring and G-ratio-neap; below it the
@@ -249,8 +266,8 @@ def guesses_used(km, guesses, stations):
     if km > kholo + 1e-9:
         return ["G-lag", "G-split"] + [r.id for r in G.itertuples() if r.id.startswith("G-lag-") and float(r.km) > kholo] \
             + ["G-ratio-spring", "G-ratio-neap"] + carry \
-            + [r.id for r in G.itertuples() if r.id.startswith("G-msl-") and float(r.km) > kholo]
-    ids = []
+            + msl_ids(km, G, stations, kholo)
+    ids = msl_ids(km, G, stations, kholo)
     # Item 26: from Wacol up, MSQ's ratios times the factor fitted at Goodna.
     c = guess_carry(guesses, stations)
     if c is not None and c[0] + 1e-9 < km:

@@ -636,30 +636,55 @@ def lag_above_kholo(guesses, km, from_km):
     return out
 
 
-def msl_above_kholo(guesses, km, from_km):
-    """Guessed rise of the mean water level (m) at km above from_km (Kholo Creek), roadmap
-    item 26: 0 at Kholo, then the G-msl-<place> rows above it (G-msl-colleges-crossing),
-    linear in km and carried on beyond the last at the last stretch's rate, as the lag
-    (lag_above_kholo). Without G-msl rows, 0 (the level held at Kholo's, as before)."""
-    rows = guesses[guesses.id.str.startswith("G-msl-")]
-    rows = rows[rows.km.astype(float) > from_km + 1e-9].sort_values("km")
-    km = np.asarray(km, float)
+def msl_anchors(guesses, st, from_km):
+    """The mean-level guesses as (km, correction m) anchors, mouth to upstream, starting
+    with a 0 (roadmap item 26). Rows G-msl-<place>: how far the mean water level at km
+    stands above MSQ's (above from_km, Kholo Creek, above Kholo's, which add_corrections
+    holds). The first anchor is 0 at from_km when every row lies above it; otherwise at
+    the MSQ station below the two either side of the lowest row (Wacol, for a row at the
+    Moggill gauge), as guess_carry ramps in. [] without G-msl rows."""
+    rows = guesses[guesses.id.str.startswith("G-msl-")].sort_values("km")
     if rows.empty:
+        return []
+    a = [(float(r.km), float(r.value)) for r in rows.itertuples()]
+    if a[0][0] > from_km + 1e-9:
+        lo = from_km
+    else:
+        below = st[st.chainage_km < a[0][0] - 1e-9].chainage_km
+        if len(below) < 2:
+            raise SystemExit("guesses.csv: a G-msl row below Kholo needs two MSQ stations below it")
+        lo = float(below.iloc[-2])
+    return [(lo, 0.0)] + a
+
+
+def msl_delta(guesses, st, km, from_km):
+    """Guessed correction to the mean water level (m) at km (msl_anchors): 0 below the first
+    anchor, linear in km between anchors, and carried on beyond the last at the last
+    stretch's rate, as the lag is above Kholo (lag_above_kholo). Zeros without G-msl rows."""
+    a = msl_anchors(guesses, st, from_km)
+    km = np.asarray(km, float)
+    if not a:
         return np.zeros_like(km)
-    xs = [from_km] + rows.km.astype(float).tolist()
-    ys = [0.0] + rows.value.astype(float).tolist()
+    xs, ys = map(list, zip(*a))
     out = np.interp(km, xs, ys)
     rate = (ys[-1] - ys[-2]) / (xs[-1] - xs[-2])
     return np.where(km > xs[-1], ys[-1] + rate * (km - xs[-1]), out)
+
+
+def apply_guess_msl(pts, guesses, st, from_km):
+    """Points take the guessed correction to the mean level (msl_delta, item 26) on msl_m;
+    heights stay on each point's own LAT. Returns pts."""
+    pts["msl_m"] = pts.msl_m + msl_delta(guesses, st, pts.chainage_km, from_km)
+    return pts
 
 
 def apply_guess_lag_ratio(pts, guesses, from_km):
     """Points above from_km (Kholo Creek) take the guessed lag (lag_above_kholo: G-lag at
     Kholo rising to G-lag-colleges-crossing, item 27), G-ratio-spring and G-ratio-neap
     (the ratio follows the size of each tide, as below Kholo; item 29). Their MSL is
-    Kholo Creek's (add_corrections holds the last station's value) plus the guessed rise
-    (msl_above_kholo, item 26), and their heights are on Kholo Creek's LAT. ratio (shown
-    on the page) is the mean of the two."""
+    Kholo Creek's (add_corrections holds the last station's value), to which
+    apply_guess_msl adds the guessed correction (item 26), and their heights are on
+    Kholo Creek's LAT. ratio (shown on the page) is the mean of the two."""
     above = pts.chainage_km > from_km + 1e-9
     rs, rn = (float(guesses.loc[f"G-ratio-{k}", "value"]) for k in ("spring", "neap"))
     hw = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
@@ -671,7 +696,6 @@ def apply_guess_lag_ratio(pts, guesses, from_km):
     pts.loc[above, "lag_min"] = (hw + lw) / 2
     pts.loc[above, "ratio_spring"], pts.loc[above, "ratio_neap"] = rs, rn
     pts.loc[above, "ratio"] = (rs + rn) / 2
-    pts.loc[above, "msl_m"] = pts.msl_m[above] + msl_above_kholo(guesses, pts.chainage_km[above], from_km)
     return pts
 
 
@@ -989,6 +1013,7 @@ def delta_table(guesses, st, from_km):
     gs = apply_guess_lag_ratio(gs, guesses, from_km)
     gs, _ = apply_guess_ratios(gs, guesses, st)
     gs, _ = apply_guess_carry(gs, guesses, st, from_km)
+    gs = apply_guess_msl(gs, guesses, st, from_km)
     gs, _ = apply_guess_lags(gs, guesses, st)
     ahd = lat_in_ahd(gs, st, guesses, from_km)
     marks = st.dropna(subset=["lat_below_ahd_m"]).chainage_km.to_numpy(float)
@@ -1010,15 +1035,18 @@ def delta_table(guesses, st, from_km):
                 "ahd": {"v": round(float(ahd[i]), 3),
                         "src": "G-datum" if above else
                         ("survey mark" if np.any(np.abs(marks - k) < 1e-6) else "interpolated")}}
-        # Item 26: above Kholo the guessed rise of the mean level over Kholo's (cm), shown
-        # with the height zero; how as the lags: anchor, interpolated or extended.
+        # Item 26: the guessed correction to the mean level (cm; above Kholo, over Kholo's),
+        # shown with the height zero; how as the lags: anchor, interpolated or extended.
         base["msl"] = None
-        if above and msl_a:
-            rise = float(msl_above_kholo(guesses, [k], from_km)[0])
+        rise = float(msl_delta(guesses, st, [k], from_km)[0])
+        if msl_a and (abs(rise) > 1e-9 or any(abs(a - k) < 1e-6 for a, _ in msl_a)):
             at = [gid for a, gid in msl_a if abs(a - k) < 1e-6]
             how = "anchor" if at else ("extended" if k > msl_a[-1][0] else "interpolated")
             base["msl"] = cell(rise, None, how, at[0] if at else None, 100)
-            base["msl"]["used"] = [gid for _, gid in msl_a]
+            ids = _bracket(k, msl_a)
+            if how == "extended" and len(msl_a) > 1:
+                ids = [msl_a[-2][1], msl_a[-1][1]]          # the last stretch, carried on
+            base["msl"]["used"] = ids
         # Item 4: high and low water separately (MSQ's two lags against the guesses).
         lg = {c: float(gs[f"lag_{c}_min"][i]) for c in ("hw", "lw")}
         lp = {c: float(pub[f"lag_{c}_min"][i]) for c in ("hw", "lw")}
@@ -1191,6 +1219,7 @@ def main():
         pts = apply_guess_lag_ratio(pts, guesses, kholo_km)
         pts, ratio_reach = apply_guess_ratios(pts, guesses, st)
         pts, carry_reach = apply_guess_carry(pts, guesses, st, kholo_km)
+        pts = apply_guess_msl(pts, guesses, st, kholo_km)
         pts, lag_reach = apply_guess_lags(pts, guesses, st)
         pts["lat_ahd_m"] = lat_in_ahd(pts, st, guesses, kholo_km)
     bris_end_km = float(pts.chainage_km.max())
