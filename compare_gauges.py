@@ -93,7 +93,8 @@ import numpy as np
 import pandas as pd
 
 from river_tides import (BRISBANE, DATA, HERE, MODEL_COLS, _bracket, add_corrections, apply_guess_lag_ratio, bar_turns,
-                         apply_guess_lags, apply_guess_ratios, guess_lag_table, guess_ratio_table, heights,
+                         apply_guess_carry, apply_guess_lags, apply_guess_ratios, guess_carry, guess_lag_table,
+                         guess_ratio_table, heights,
                          lat_in_ahd, load_bars, load_guesses, load_stations, range_payload, to_json, write_html)
 import rivers
 
@@ -219,6 +220,7 @@ def gauge_list(stations, guesses):
     pred = add_corrections(meta[["chainage_km"]].copy(), stations)
     guess = apply_guess_lag_ratio(pred.copy(), guesses, kholo)
     guess, _ = apply_guess_ratios(guess, guesses, stations)
+    guess, _ = apply_guess_carry(guess, guesses, stations, kholo)
     guess, _ = apply_guess_lags(guess, guesses, stations)
     pred, guess = pred[MODEL_COLS].copy(), guess[MODEL_COLS].copy()
     pred.loc[above, MODEL_COLS] = np.nan
@@ -241,10 +243,16 @@ def guesses_used(km, guesses, stations):
     interpolates between them (river_tides._bracket, as the item 35 table)."""
     kholo = float(stations.chainage_km.max())
     G = guesses[guesses.km.notna()]
+    carry = ["G-carry-spring", "G-carry-neap"] if "G-carry-spring" in guesses.index else []
     if km > kholo + 1e-9:
         return ["G-lag", "G-split"] + [r.id for r in G.itertuples() if r.id.startswith("G-lag-") and float(r.km) > kholo] \
-            + ["G-ratio-spring", "G-ratio-neap"]
+            + ["G-ratio-spring", "G-ratio-neap"] + carry \
+            + [r.id for r in G.itertuples() if r.id.startswith("G-msl-") and float(r.km) > kholo]
     ids = []
+    # Item 26: from Wacol up, MSQ's ratios times the factor fitted at Goodna.
+    c = guess_carry(guesses, stations)
+    if c is not None and c[0] + 1e-9 < km:
+        ids += carry
     rt = guess_ratio_table(guesses, stations)
     if rt is not None and rt[0] + 1e-9 < km < rt[1] - 1e-9:
         slugs = sorted((float(r.km), r.id[len("G-neap-"):]) for r in G.itertuples() if r.id.startswith("G-neap-"))

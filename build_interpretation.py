@@ -44,6 +44,10 @@ STATS = {   # stat: (unit, how it is shown)
     "lag_gap": ("min", "Measured low-water delay minus high-water delay, minutes"),
     "new_hw_dt": ("min", "High water on new tides, minutes after the guess"),
     "rms_cm": ("cm", "Typical height difference (RMS), cm"),
+    # Item 26, pair "mg": high water on new tides against the guess on the Guesswork page's
+    # own height zero (not the fitted one), less the Bar's measured-minus-predicted level.
+    "new_hw_level_cm": ("cm", "High water on new tides, cm above the guess (on its own datum, Bar's surge taken off)"),
+    "new_hw_level_trend": ("cm", "The same, change per metre of the Bar's tide range, cm"),
     # pair "free" only: from the readings alone, against the Bar's measured times (F8).
     "free_gap": ("min", "Low-water delay minus high-water delay, timed from the readings alone, minutes"),
     "free_hw_vs_pub": ("min", "High-water delay after the Bar's measured high water minus MSQ's, timed from the readings alone, minutes"),
@@ -92,6 +96,8 @@ class Data:
             h = [float(e["delay_min"]) for e in evs if e["kind"] == "HW"]
             lw = [float(e["delay_min"]) for e in evs if e["kind"] == "LW"]
             return (statistics.fmean(lw) - statistics.fmean(h) if h and lw else None), min(len(h), len(lw))
+        if stat in ("new_hw_level_cm", "new_hw_level_trend"):
+            return self.hw_level(pair, gauge, since, trend=stat == "new_hw_level_trend")
         if stat == "free_hw_vs_pub":
             return (None, 0) if row is None else (num(row["hw_vs_pub_min"]), int(row["n_hw"] or 0))
         if stat in ("range_cm", "new_hw_dt"):
@@ -122,6 +128,38 @@ class Data:
             r = num(row["rms_m"])
             return (None if r is None else r * 100), int(row["readings"] or 0)
         raise ValueError(f"unknown stat {stat!r}")
+
+    def hw_level(self, pair, gauge, since, trend=False):
+        """Item 26: (cm, tides) of high water on tides from since on, against the guess on
+        the Guesswork page's height zero there (summary guess_lat_below_ahd_m), not the
+        offset fitted over all the readings; less the Bar's measured-minus-predicted
+        level at the Bar high water the model reads for that tide (nearest to the
+        predicted time minus the model's high-water lag, within 60 min), since the page
+        starts from MSQ's prediction for the Bar. trend: the slope against the Bar's
+        predicted tide range at that high water instead (cm per m)."""
+        row = self.summary[pair].get(gauge)
+        if row is None or not since or not row.get("guess_lat_below_ahd_m") or not row.get("lat_below_ahd_m"):
+            return None, 0
+        shift = float(row["guess_lat_below_ahd_m"]) - float(row["lat_below_ahd_m"])
+        lag = timedelta(minutes=float(row["meas_hw_lag_min"]) - float(row["hw_dt_min"]))
+        when = lambda s: datetime.strptime(s, "%Y-%m-%d %H:%M")
+        bar = [(when(e["pred_time"]), float(e["dh_m"]), num(e["pred_range"]))
+               for e in self.events[pair] if e["gauge"] == BAR and e["kind"] == "HW"]
+        xs, ys = [], []
+        for e in self.events[pair]:
+            if e["gauge"] != gauge or e["kind"] != "HW" or e["meas_time"][:10] < since:
+                continue
+            t = when(e["pred_time"]) - lag
+            near = min(bar, key=lambda b: abs(b[0] - t), default=None)
+            if near is None or abs(near[0] - t) > timedelta(minutes=60):
+                continue
+            xs.append(near[2]); ys.append((float(e["dh_m"]) + shift - near[1]) * 100)
+        if not trend:
+            return (statistics.fmean(ys), len(ys)) if ys else (None, 0)
+        pts = [(x, y) for x, y in zip(xs, ys) if x is not None]
+        if len(pts) < 3:
+            return None, len(pts)
+        return statistics.linear_regression(*zip(*pts)).slope, len(pts)
 
     def figure(self, f):
         """A figure from findings.toml: (value, tides), against the Bar's own if asked."""
@@ -322,15 +360,18 @@ def svg_timing(pic, data, narrow=False):
     return "".join(o)
 
 
-def svg_range(pic, data, narrow=False):
-    """Bars: how many cm bigger (right) or smaller (left) the measured tide is, per gauge."""
+def svg_range(pic, data, narrow=False, stat="range_cm", words=("← smaller tide (cm)", "bigger", "tide than"),
+              step=2):
+    """Bars: how many cm bigger (right) or smaller (left) the measured tide is, per gauge.
+    Also the level picture (svg_level): another stat, axis words and step; each series may
+    have its own since (from that day on)."""
     series, rows = pic["series"], pic["gauges"]
     vals = {}
     for si, s in enumerate(series):
         for g in rows:
-            vals[si, g] = data.stat(s["pair"], g, "range_cm")
+            vals[si, g] = data.stat(s["pair"], g, stat, s.get("since"))
     allv = [v for v, n in vals.values() if v is not None]
-    lo, hi = nice_range(allv, -2, 2, step=2)
+    lo, hi = nice_range(allv, -step, step, step=step)
     W, left, right, top = (400, 132, 390, 44) if narrow else (680, 170, 650, 44)
     bh, gap = 11, 10
     rh = bh * len(series) + gap
@@ -346,9 +387,9 @@ def svg_range(pic, data, narrow=False):
     while t <= hi:
         o.append(f'<line x1="{x(t):.1f}" y1="{top - 6}" x2="{x(t):.1f}" y2="{top + rh * len(rows) - gap + 4}" class="{"zero" if t == 0 else "grid"}"/>')
         o.append(f'<text x="{x(t):.1f}" y="{top + rh * len(rows) + 8}" class="tick" text-anchor="middle">{f"{t:+d}".replace("-", "−") if t else "0"}</text>')
-        t += 2
-    o.append(f'<text x="{left}" y="{top + rh * len(rows) + 28}" class="lab">← smaller tide (cm)</text>'
-             f'<text x="{right}" y="{top + rh * len(rows) + 28}" class="lab" text-anchor="end">bigger' + ('' if narrow else f' tide than {E(pic.get("vs", "published"))}') + ' →</text>')
+        t += step
+    o.append(f'<text x="{left}" y="{top + rh * len(rows) + 28}" class="lab">{words[0]}</text>'
+             f'<text x="{right}" y="{top + rh * len(rows) + 28}" class="lab" text-anchor="end">{words[1]}' + ('' if narrow else f' {words[2]} {E(pic.get("vs", "published"))}') + ' →</text>')
     for ri, g in enumerate(rows):
         y0 = top + rh * ri
         km = data.km(g)
@@ -418,7 +459,14 @@ def svg_gap(pic, data, narrow=False):
     return "".join(o)
 
 
-PICTURES = {"timing": svg_timing, "range": svg_range, "gap": svg_gap}
+def svg_level(pic, data, narrow=False):
+    """Bars (item 26): high water's height above (right) or below (left) the guess, cm, on
+    the guess's own datum with the Bar's surge taken off (new_hw_level_cm), per gauge."""
+    return svg_range(pic, data, narrow, stat="new_hw_level_cm",
+                     words=("← lower (cm)", "higher", "than"), step=5)
+
+
+PICTURES = {"timing": svg_timing, "range": svg_range, "gap": svg_gap, "level": svg_level}
 
 
 # ---- page -----------------------------------------------------------------------------

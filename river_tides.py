@@ -573,6 +573,8 @@ GUESS_STATUSES = {
     "fitted": "fitted to our gauge data",
     "extrapolated": "fitted to our gauge data, read a little beyond it",
     "held": "held at MSQ's Kholo Creek figure",
+    # Item 26: MSQ's figure times a factor fitted lower down (G-carry-*), not fitted here.
+    "carried": "MSQ's figure scaled by the difference fitted at Goodna, carried up",
     "survey mark": "from a survey mark",
     "judgement": "judgement from field visits",
 }
@@ -605,6 +607,13 @@ def load_guesses(path):
             raise SystemExit(f"{path}: no row for {need}")
     if g.id.duplicated().any():
         raise SystemExit(f"{path}: duplicate ids {sorted(set(g.id[g.id.duplicated()]))}")
+    # Item 26: G-carry-spring and G-carry-neap come as a pair, at one km; each G-msl-<place>
+    # row needs a km.
+    carry = g[g.id.isin(["G-carry-spring", "G-carry-neap"])]
+    if len(carry) == 1 or (len(carry) == 2 and carry.km.nunique() != 1) or carry.km.isna().any():
+        raise SystemExit(f"{path}: G-carry-spring and G-carry-neap must both be there, at the same km")
+    if g[g.id.str.startswith("G-msl-")].km.isna().any():
+        raise SystemExit(f"{path}: every G-msl-<place> row needs a km")
     return g.set_index("id", drop=False)
 
 
@@ -627,12 +636,30 @@ def lag_above_kholo(guesses, km, from_km):
     return out
 
 
+def msl_above_kholo(guesses, km, from_km):
+    """Guessed rise of the mean water level (m) at km above from_km (Kholo Creek), roadmap
+    item 26: 0 at Kholo, then the G-msl-<place> rows above it (G-msl-colleges-crossing),
+    linear in km and carried on beyond the last at the last stretch's rate, as the lag
+    (lag_above_kholo). Without G-msl rows, 0 (the level held at Kholo's, as before)."""
+    rows = guesses[guesses.id.str.startswith("G-msl-")]
+    rows = rows[rows.km.astype(float) > from_km + 1e-9].sort_values("km")
+    km = np.asarray(km, float)
+    if rows.empty:
+        return np.zeros_like(km)
+    xs = [from_km] + rows.km.astype(float).tolist()
+    ys = [0.0] + rows.value.astype(float).tolist()
+    out = np.interp(km, xs, ys)
+    rate = (ys[-1] - ys[-2]) / (xs[-1] - xs[-2])
+    return np.where(km > xs[-1], ys[-1] + rate * (km - xs[-1]), out)
+
+
 def apply_guess_lag_ratio(pts, guesses, from_km):
     """Points above from_km (Kholo Creek) take the guessed lag (lag_above_kholo: G-lag at
     Kholo rising to G-lag-colleges-crossing, item 27), G-ratio-spring and G-ratio-neap
-    (the ratio follows the size of each tide, as below Kholo; item 29). Their MSL stays
-    at Kholo Creek's (add_corrections holds the last station's value), so their heights
-    are on Kholo Creek's LAT. ratio (shown on the page) is the mean of the two."""
+    (the ratio follows the size of each tide, as below Kholo; item 29). Their MSL is
+    Kholo Creek's (add_corrections holds the last station's value) plus the guessed rise
+    (msl_above_kholo, item 26), and their heights are on Kholo Creek's LAT. ratio (shown
+    on the page) is the mean of the two."""
     above = pts.chainage_km > from_km + 1e-9
     rs, rn = (float(guesses.loc[f"G-ratio-{k}", "value"]) for k in ("spring", "neap"))
     hw = lag_above_kholo(guesses, pts.chainage_km[above], from_km)
@@ -644,6 +671,7 @@ def apply_guess_lag_ratio(pts, guesses, from_km):
     pts.loc[above, "lag_min"] = (hw + lw) / 2
     pts.loc[above, "ratio_spring"], pts.loc[above, "ratio_neap"] = rs, rn
     pts.loc[above, "ratio"] = (rs + rn) / 2
+    pts.loc[above, "msl_m"] = pts.msl_m[above] + msl_above_kholo(guesses, pts.chainage_km[above], from_km)
     return pts
 
 
@@ -762,7 +790,61 @@ def apply_guess_ratios(pts, guesses, st):
     return pts, [lo, hi]
 
 
-def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None, lag_reach=None):
+def guess_carry(guesses, st):
+    """The ratio difference fitted at Goodna and carried up (roadmap item 26), or None.
+
+    Rows G-carry-spring and G-carry-neap: our spring and neap ratios at one place (km),
+    from its measured ranges. Each becomes a factor on MSQ's figure there (MSQ's
+    ratio_spring and ratio_neap, linear in km between stations as everywhere). The
+    factor applies to the two MSQ stations either side of the place (Goodna and Moggill:
+    MSQ's figure at the place comes from them), so it is 1 at the station with spring and
+    neap figures below those (lo_km: Wacol), rises in a straight line to the fitted factor
+    at the place, and is
+    held from there to Kholo Creek and above it, where G-ratio-spring and G-ratio-neap
+    must be Kholo's MSQ figures times it (checked, to 0.0005).
+    Returns (lo_km, at_km, {'spring': f, 'neap': f}).
+    """
+    if "G-carry-spring" not in guesses.index:
+        return None
+    at = float(guesses.loc["G-carry-spring", "km"])
+    sn = st[(st.ratio_spring - st.ratio_neap).abs() > 1e-9]
+    below = sn[sn.chainage_km < at - 1e-9]
+    if len(below) < 2 or at >= st.chainage_km.max() - 1e-9:
+        raise SystemExit("guesses.csv: G-carry needs two MSQ stations with spring and neap figures "
+                         "below it, and must lie below Kholo Creek")
+    kholo = st.iloc[st.chainage_km.argmax()]
+    f = {}
+    for k in ("spring", "neap"):
+        f[k] = float(guesses.loc[f"G-carry-{k}", "value"]) / float(np.interp(at, st.chainage_km, st[f"ratio_{k}"]))
+        want = float(kholo[f"ratio_{k}"]) * f[k]
+        if abs(float(guesses.loc[f"G-ratio-{k}", "value"]) - want) > 0.0005:
+            raise SystemExit(f"guesses.csv: G-ratio-{k} should be {want:.3f} (Kholo Creek's MSQ figure "
+                             f"times the G-carry-{k} factor {f[k]:.4f})")
+    return float(below.chainage_km.iloc[-2]), at, f
+
+
+def apply_guess_carry(pts, guesses, st, from_km):
+    """Points from the carry's lo_km to from_km (Kholo Creek) take MSQ's spring and neap
+    ratios times the carried factor (guess_carry); above Kholo apply_guess_lag_ratio's
+    G-ratio rows say the same. Adds pts.guess_carry. Returns (pts, [lo_km, from_km] or None)."""
+    c = guess_carry(guesses, st)
+    pts["guess_carry"] = False
+    if c is None:
+        return pts, None
+    lo, at, f = c
+    inside = (pts.chainage_km > lo + 1e-9) & (pts.chainage_km <= from_km + 1e-9)
+    for k in ("spring", "neap"):
+        fac = np.interp(pts.chainage_km[inside], [lo, at], [1.0, f[k]])
+        pts.loc[inside, f"ratio_{k}"] = pts[f"ratio_{k}"][inside] * fac
+    pts.loc[inside, "ratio"] = (pts.ratio_spring + pts.ratio_neap)[inside] / 2
+    pts["guess_carry"] = inside
+    if "guess_ratio" in pts:                    # drawn as guessed ratios on the page
+        pts["guess_ratio"] = pts.guess_ratio | inside
+    return pts, [lo, from_km]
+
+
+def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None, lag_reach=None,
+                  carry_reach=None):
     """What the template needs to draw the guess reach (DATA.sandbox).
 
     floors: gravel-run crests (G-floor-*). Above a crest's km the guess height is the
@@ -817,6 +899,9 @@ def sandbox_block(guesses, features, obs, from_km, to_km, ratio_reach=None, lag_
             "ratio_reach": ratio_reach,
             # Item 32: the reach below Kholo where the lags are guessed, [lo, hi] km.
             "lag_reach": lag_reach,
+            # Item 26: the reach below Kholo where MSQ's ratios are scaled by the factor
+            # fitted at Goodna, [lo, Kholo] km (above Kholo the guesses carry it on).
+            "carry_reach": carry_reach,
             "datum_ahd": float(guesses.loc["G-datum", "value"]),
             "guesses": rows, "floors": sorted(floors, key=lambda f: f["km"]),
             "places": sorted(places, key=lambda p: p["chainage_km"]),
@@ -866,8 +951,11 @@ def delta_table(guesses, st, from_km):
     g (guess) and p (MSQ; None above Kholo), and how: 'anchor' (with the guess's id,
     status, n, pm and sd, pm and sd in the cell's unit), 'interpolated' (between
     anchors), 'extended' (beyond the last anchor at the last stretch's rate), 'held'
-    (held at Kholo's figures), 'split' (low water above Kholo: high water plus G-split)
-    or 'same' (MSQ's figure stands).
+    (held at Kholo's figures), 'carried' (item 26: MSQ's figure times the factor fitted
+    at Goodna, from Goodna up and above Kholo), 'split' (low water above Kholo: high water
+    plus G-split) or 'same' (MSQ's figure stands). Above Kholo each row also has msl: the
+    guessed rise of the mean level over Kholo's (cm; anchor, interpolated or extended), or
+    None.
     """
     lag_t, ratio_t = guess_lag_table(guesses, st), guess_ratio_table(guesses, st)
     kholo = float(st.chainage_km.max())
@@ -885,8 +973,10 @@ def delta_table(guesses, st, from_km):
             if r.id.startswith(f"G-{kind}-"):
                 rat_a.setdefault(float(r.km), {})[kind] = r.id
     for r in G.itertuples():
-        if r.id.startswith(("G-lag-", "G-neap-", "G-spring-")):
+        if r.id.startswith(("G-lag-", "G-neap-", "G-spring-", "G-carry-", "G-msl-")):
             add(float(r.km), r.place or r.id)
+    carry = guess_carry(guesses, st)               # item 26: (lo_km, at_km, factors) or None
+    msl_a = sorted((float(r.km), r.id) for r in G.itertuples() if r.id.startswith("G-msl-"))
     for r in st.itertuples():
         if r.chainage_km >= min(lows, default=kholo) - 1e-9:
             add(float(r.chainage_km), re.sub(r"\s*\(.*\)", "", r.name))
@@ -898,6 +988,7 @@ def delta_table(guesses, st, from_km):
     gs = add_corrections(pd.DataFrame({"chainage_km": km}), st)
     gs = apply_guess_lag_ratio(gs, guesses, from_km)
     gs, _ = apply_guess_ratios(gs, guesses, st)
+    gs, _ = apply_guess_carry(gs, guesses, st, from_km)
     gs, _ = apply_guess_lags(gs, guesses, st)
     ahd = lat_in_ahd(gs, st, guesses, from_km)
     marks = st.dropna(subset=["lat_below_ahd_m"]).chainage_km.to_numpy(float)
@@ -919,6 +1010,15 @@ def delta_table(guesses, st, from_km):
                 "ahd": {"v": round(float(ahd[i]), 3),
                         "src": "G-datum" if above else
                         ("survey mark" if np.any(np.abs(marks - k) < 1e-6) else "interpolated")}}
+        # Item 26: above Kholo the guessed rise of the mean level over Kholo's (cm), shown
+        # with the height zero; how as the lags: anchor, interpolated or extended.
+        base["msl"] = None
+        if above and msl_a:
+            rise = float(msl_above_kholo(guesses, [k], from_km)[0])
+            at = [gid for a, gid in msl_a if abs(a - k) < 1e-6]
+            how = "anchor" if at else ("extended" if k > msl_a[-1][0] else "interpolated")
+            base["msl"] = cell(rise, None, how, at[0] if at else None, 100)
+            base["msl"]["used"] = [gid for _, gid in msl_a]
         # Item 4: high and low water separately (MSQ's two lags against the guesses).
         lg = {c: float(gs[f"lag_{c}_min"][i]) for c in ("hw", "lw")}
         lp = {c: float(pub[f"lag_{c}_min"][i]) for c in ("hw", "lw")}
@@ -936,9 +1036,17 @@ def delta_table(guesses, st, from_km):
             out.append(dict(used=ids + (["G-split"] if above else []), lag_hw=hw, lag_lw=lw))
         rg = {c: float(gs[f"ratio_{c}"][i]) for c in ("spring", "neap")}
         rp = {c: float(pub[f"ratio_{c}"][i]) for c in ("spring", "neap")}
+        in_carry = carry is not None and carry[0] + 1e-9 < k <= from_km + 1e-9
         if above or max(abs(rg[c] - rp[c]) for c in rg) > 1e-9:
             if above:
-                how, ids, aid = "held", ["G-ratio-spring", "G-ratio-neap"], {}
+                how = "carried" if guesses.loc["G-ratio-spring", "status"] == "carried" else "held"
+                ids, aid = ["G-ratio-spring", "G-ratio-neap"], {}
+            elif in_carry:                      # item 26: MSQ's ratios times Goodna's factor
+                ids = ["G-carry-spring", "G-carry-neap"]
+                if abs(k - carry[1]) < 1e-6:
+                    how, aid = "anchor", {"spring": "G-carry-spring", "neap": "G-carry-neap"}
+                else:
+                    how, aid = ("interpolated" if k < carry[1] else "carried"), {}
             else:
                 anchors = sorted((a, v) for a, v in rat_a.items())
                 at = [v for a, v in anchors if abs(a - k) < 1e-6]
@@ -957,6 +1065,8 @@ def delta_table(guesses, st, from_km):
         for o in out:
             row["used"] += o.pop("used")
             row.update(o)
+        if row["msl"]:
+            row["used"] += [u for u in row["msl"].pop("used") if u not in row["used"]]
         rows.append(row)
     return rows
 
@@ -1076,10 +1186,11 @@ def main():
 
     pts = sample_centreline(args.centreline, args.spacing_km, end_km)
     pts = add_corrections(pts, st)
-    ratio_reach = lag_reach = None
+    ratio_reach = lag_reach = carry_reach = None
     if args.sandbox:
         pts = apply_guess_lag_ratio(pts, guesses, kholo_km)
         pts, ratio_reach = apply_guess_ratios(pts, guesses, st)
+        pts, carry_reach = apply_guess_carry(pts, guesses, st, kholo_km)
         pts, lag_reach = apply_guess_lags(pts, guesses, st)
         pts["lat_ahd_m"] = lat_in_ahd(pts, st, guesses, kholo_km)
     bris_end_km = float(pts.chainage_km.max())
@@ -1118,7 +1229,8 @@ def main():
                                          for i, rv in enumerate(river_list)}))
     if args.sandbox:
         obs = rivers.only(pd.read_csv(DATA / "observations.csv", dtype=str).fillna(""))
-        payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach, lag_reach)
+        payload["sandbox"] = sandbox_block(guesses, features, obs, kholo_km, end_km, ratio_reach, lag_reach,
+                                           carry_reach)
         payload["sandbox"]["deltas"] = delta_table(guesses, st, kholo_km)
         payload["sandbox"]["statuses"] = GUESS_STATUSES
         payload["sandbox"]["bar_ranges"] = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}

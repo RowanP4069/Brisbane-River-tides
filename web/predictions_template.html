@@ -98,7 +98,7 @@
   <p id="sandboxBanner" hidden>Sandbox. Guesses, not predictions. Above Kholo Creek every height here comes
     from a named, dated guess (listed at the bottom of the page), not from published tide figures. Lower down, in
     the shaded reaches where the bars are pale and hatched, the height ratios and lags are our own, measured at the
-    council gauges, in place of MSQ's.</p>
+    river gauges, in place of MSQ's (from Goodna up, MSQ's ratios scaled by what the Goodna gauge measures).</p>
   <h1 id="title">Brisbane River tide height predictions: Brisbane Bar to Kholo Creek, and up the Bremer River to Warrego Highway Bridge</h1>
   <span class="sub" id="subtitle"></span>
 </header>
@@ -322,7 +322,8 @@ function computeWindow(startMs, hours, stepMin) {
 const SB = DATA.sandbox || null;
 const GUESS = P.chainage_km.map(km => !!SB && km > SB.from_km + 1e-9);
 // Item 29: points below Kholo whose spring and neap ratios are our own guesses
-// (SB.ratio_reach); their lag and MSL are MSQ's, so heights are on local LAT as usual.
+// (SB.ratio_reach), or MSQ's scaled by the factor fitted at Goodna (item 26, SB.carry_reach);
+// their lag and MSL are MSQ's, so heights are on local LAT as usual.
 // Drawn pale and hatched like the guesses above Kholo (PALE).
 const GUESS_R = P.guess_ratio || P.chainage_km.map(() => false);
 // Item 32: points below Kholo whose lags are our own guesses (SB.lag_reach).
@@ -550,7 +551,8 @@ function fmtTime(iso) {
 }
 function renderSubtitle() {
   const rr = (SB && SB.ratio_reach ? `; ratios guessed from km ${SB.ratio_reach[0]} to ${SB.ratio_reach[1]}` : "")
-    + (SB && SB.lag_reach ? `; lags guessed from km ${SB.lag_reach[0]} to ${SB.lag_reach[1]}` : "");
+    + (SB && SB.lag_reach ? `; lags guessed from km ${SB.lag_reach[0]} to ${SB.lag_reach[1]}` : "")
+    + (SB && SB.carry_reach ? `; ratios carried up from Goodna, km ${SB.carry_reach[0]} to ${SB.carry_reach[1]}` : "");
   $("subtitle").textContent = `${SB ? `MSQ's figures with our guesses (guessed above Kholo Creek, km ${SB.from_km}${rr})` : "Predicted"}, `
     + `${fmtTime(TIMES[0])} to ${fmtTime(TIMES[NF - 1])} AEST, `
     + `${NF} frames every ${STEP_MIN} min, bars every ${SPACING_M} m`;
@@ -830,6 +832,7 @@ function drawProfile() {
     // guesses above Kholo) and guessed lags (green). Each has its own tint so its full
     // extent shows where they overlap; each label sits in the middle of its own reach.
     [[SB.ratio_reach, "guessed ratios", "rgba(240,200,110,.18)", "#6b4a00"],
+     [SB.carry_reach, "carried ratios", "rgba(240,200,110,.18)", "#6b4a00"],
      [SB.lag_reach, "guessed lags", "rgba(110,180,120,.16)", "#2e5e36"]].forEach(([r, text, fill, ink]) => {
       if (!r) return;
       const [lo, hi] = r, xa = X(lo), xb = X(hi);
@@ -1028,9 +1031,11 @@ const DELTA_HEAD = () => [
   ["Neap tide size: guess − MSQ (cm)", `The same on a neap tide (Bar range ${SB.bar_ranges.neap} m).`],
   ["Height zero (LAT, m AHD)", "Where this place's Lowest Astronomical Tide, the zero of its heights on this page, "
     + "sits on the Australian Height Datum. survey mark: from MSQ's mark there. interpolated: a straight line "
-    + "between marks (a guess, used by the m AHD view). G-datum: Kholo Creek's mark, held above Kholo."],
-  ["Tides fitted (n)", "How many measured tides the guesses fitted at this place came from (lag and range "
-    + "separately where both were fitted here). Blank where every value is interpolated, extended, held or MSQ's."],
+    + "between marks (a guess, used by the m AHD view). G-datum: Kholo Creek's mark, held above Kholo. "
+    + "Above Kholo, also the guessed rise of the mean water level over Kholo Creek's (G-msl)."],
+  ["Tides fitted (n)", "How many measured tides the guesses fitted at this place came from (lag, range and "
+    + "level separately where more than one was fitted here). Blank where every value is interpolated, "
+    + "extended, held, carried or MSQ's."],
   ["Guesses used", "The rows of data/guesses.csv behind this place's values. Hover over or tap one for where it comes from."],
 ];
 const DELTA_NAME = { lag_hw: "High water arrives (lag after the Bar)", lag_lw: "Low water arrives (lag after the Bar)",
@@ -1070,6 +1075,10 @@ function deltaCell(c, k, row) {
   } else if (c.how === "held") {
     txt += " <small>held</small>";
     tip += " Held at MSQ's Kholo Creek figure, not fitted, so there is no ±.";
+  } else if (c.how === "carried") {
+    txt += " <small>carried</small>";
+    tip += " MSQ's figure scaled by the difference fitted at the Goodna gauge (G-carry), carried up the river "
+      + "(above Kholo Creek, Kholo's figure scaled), so it has no ± of its own.";
   } else if (c.how === "split") {
     txt += " <small>HW + split</small>";
     tip += " The guessed high-water lag plus G-split (MSQ's Kholo Creek low-water lag minus its high-water lag, "
@@ -1087,16 +1096,24 @@ function renderDeltaTable() {
     + "survey marks either side (a guess)", "G-datum": "G-datum: Kholo Creek's survey mark, held above Kholo" };
   const same = k => `<td${tipAttr(`${DELTA_NAME[k]}: no guess here; MSQ's figure stands.`)}>—</td>`;
   for (const r of rows) {
-    const fits = [["lag", r.lag_hw], ["range", r.spring]].filter(([, c]) => c && c.how === "anchor");
+    const fits = [["lag", r.lag_hw], ["range", r.spring], ["level", r.msl]].filter(([, c]) => c && c.how === "anchor");
+    // Item 26: above Kholo, the guessed rise of the mean level over Kholo's, with the height zero.
+    const m = r.msl, mWhy = !m ? "" : m.how === "anchor"
+      ? ` Fitted here (${m.id}): ±${m.pm.toFixed(1)} cm is the 95% interval; tide to tide the measured high waters `
+        + `spread by ${m.sd.toFixed(1)} cm (standard deviation, ${m.n} tides).`
+      : m.how === "extended" ? " Beyond the last fitted place: carried on at the rate from Kholo Creek to Colleges Crossing."
+      : " Interpolated between Kholo Creek (no rise) and the fitted place above.";
+    const mTxt = !m ? "" : ` <small>mean level ${signed(m.g)} cm</small>`;
+    const mTip = !m ? "" : ` The mean water level here is guessed ${signed(m.g)} cm above Kholo Creek's.${mWhy}`;
     html.push(`<tr><td>${esc(r.place)} <small>km ${fmtKm(r.km)}</small></td>`
       + ["lag_hw", "lag_lw", "spring", "neap"].map(k => r[k] ? deltaCell(r[k], k, r) : same(k)).join("")
-      + `<td${tipAttr(`LAT here is ${r.ahd.v.toFixed(3)} m AHD: ${AHD_TIP[r.ahd.src]}.`)}>`
-      + `${r.ahd.v.toFixed(3)} <small>${esc(r.ahd.src)}</small></td>`
+      + `<td${tipAttr(`LAT here is ${r.ahd.v.toFixed(3)} m AHD: ${AHD_TIP[r.ahd.src]}.${mTip}`)}>`
+      + `${r.ahd.v.toFixed(3)} <small>${esc(r.ahd.src)}</small>${mTxt}</td>`
       + `<td>${fits.length > 1 ? fits.map(([w, c]) => `${c.n} <small>${w}</small>`).join(", ") : fits.length ? fits[0][1].n : ""}</td>`
       + `<td>${r.used.map(gid).join(", ")}</td></tr>`);
   }
   $("deltaTable").innerHTML = html.join("");
-  const reach = SB.guesses.filter(g => !/^G-(lag|neap|spring)-/.test(g.id));
+  const reach = SB.guesses.filter(g => !/^G-(lag|neap|spring|carry|msl)-/.test(g.id));
   $("reachTable").innerHTML = "<tr><th>Guess</th><th>Value</th><th>How it was set</th></tr>" + reach.map(g =>
     `<tr><td>${gid(g.id)}</td><td>${g.value}${g.unit ? " " + esc(g.unit) : ""}`
     + `${g.km != null ? ` <small>at km ${fmtKm(g.km)}${g.feature ? ", " + esc(g.feature) : ""}</small>` : ""}</td>`

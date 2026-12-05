@@ -141,7 +141,11 @@ with care.
 - **Low water.** Above Kholo the gravel runs set a floor under the water at low tide, and
   that floor's height is unknown. H1 says nothing about low water or how far the level
   falls.
-- **Height.** H1 is about *when*, not *how high*.
+- **Height.** H1 is about *when*, not *how high*. (Added 2026-12-05: since roadmap item 26 the
+  Guesswork page guesses the mean water level rising above Kholo, by 0.25 m at Colleges
+  Crossing (`G-msl-colleges-crossing`), with its tide-size ratios carried up from the Goodna
+  gauge. That changes when the guessed water drowns the gravel runs on that page, not H1,
+  which is unchanged. Its test is finding F13 on the Interpretation page.)
 - **Flow direction.** The flow turns some time after high water. When the flow turns is
   a separate question, for a later hypothesis.
 

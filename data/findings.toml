@@ -11,12 +11,13 @@
 #   body (paragraphs of fact, plain language), statement (what we think),
 #   wrong_if (needed for a hypothesis), in_sample_until (when it rests on our guesses),
 #   detail (paragraphs, folded), links (HTML, folded),
-#   picture: type timing | range, gauges (ids, top to bottom), series [{pair, kind
-#     (HW | LW, timing only), label, hollow}], vs (word after 'earlier than'), spread,
-#     caption, alt
+#   picture: type timing | range | gap | level, gauges (ids, top to bottom), series [{pair,
+#     kind (HW | LW, timing only), label, hollow, since (level only)}], vs (word after
+#     'earlier than'), spread, caption, alt
 #   [[finding.figures]]: label, pair (mp = measured vs predicted, mg = measured vs
 #     guesses), gauge (id), stat (see STATS in build_interpretation.py), since (for
-#     new_hw_dt), relative_to_bar, then, holds ('>= 1.0', 'abs<= 3', ...), min_n
+#     new_hw_dt, free_gap and the new_hw_level stats), relative_to_bar, then, holds
+#     ('>= 1.0', 'abs<= 3', ...), min_n
 #
 # A conclusion: the same sign at 2 or more neighbouring gauges, 20 or more tides each,
 # and not resting on figures fitted to the same tides. A hypothesis: a pattern with the
@@ -750,3 +751,60 @@ pair = "free"
 gauge = "E1855"
 stat = "free_hw_vs_pub"
 then = -0.3
+
+# ---------------------------------------------------------------------------------------
+[[finding]]
+id = "F13"
+kind = "hypothesis"
+written = "2026-12-05"
+headline = "The water at Colleges Crossing stands about 25 cm higher than at Kholo Creek"
+body = [
+  "The Colleges Crossing gauge reads in metres AHD, so its high waters can be set against the Guesswork page's guesses on the same height scale, from Kholo Creek's survey mark. Up to 4 December 2026 they stood on average 28 cm above the guess (46 tides), and more on big tides than on small ones, with the Bar's own difference from its prediction taken off.",
+  "Two guesses dated 5 December 2026 account for both. The tide-size ratios from Goodna up now follow what the Goodna gauge measures against MSQ's figures, carried up the river, and the mean water level rises from Kholo Creek to Colleges Crossing by 25 cm. Against them the same 46 high waters average 0 cm. The guesses were worked out from these tides, so that shows they fit, not that they predict.",
+]
+statement = "On new tides, high water at Colleges Crossing stays within 5 cm of the guess on average, about the same on small and big tides."
+wrong_if = "after 20 or more new high waters from 5 December 2026, they average more than 5 cm above or below the guess, or change by more than 5 cm per metre of the Bar's tide range, with the Bar's own difference from its prediction taken off."
+in_sample_until = "2026-12-04"
+detail = [
+  "Height here is high water less the guess, on the Guesswork page's own height zero above Kholo Creek (G-datum, 0.944 m below AHD), not a zero fitted to the readings. The Bar's measured-minus-predicted level at the same tide is taken off, because the Guesswork page starts from MSQ's prediction for the Bar.",
+  "The difference was largest on low-flow days (29 cm over 14 tides, judged by the Mt Crosby weir pool), so it doesn't come from fresh water over the weir. Part of it could be a datum error at the gauge, though the plate on the bridge agrees with the gauge to about 5 cm, and Moggill, on its own survey mark, reads about 5 cm high too.",
+  "Above Kholo Creek the project makes no predictions, only guesses and dated hypotheses (the rule of 14 Nov 2026).",
+]
+links = ['Guesswork page: <a href="guesswork.html">the table of differences from MSQ</a> (G-carry-spring, G-carry-neap, G-msl-colleges-crossing). Comparisons page: <a href="compare.html">tick measured and guesses</a>. Roadmap items 26, 29 and 34.']
+[finding.picture]
+type = "level"
+gauges = ["540063"]
+series = [{pair = "mg", label = "Since 2 Nov (incl. the fitted tides)", since = "2026-11-01"}, {pair = "mg", label = "New tides from 5 Dec", since = "2026-12-05"}]
+vs = "our guess"
+caption = "Average height of high water at Colleges Crossing against the Guesswork page's guess, with the Bar's own difference taken off. Hover or tap a bar for the number of tides."
+alt = "Bar chart: high water at Colleges Crossing within 1 cm of the guess on the tides it was fitted to; new tides from 5 December still to come."
+[[finding.figures]]
+label = "Colleges Crossing, high water vs our guess, since 2 Nov (incl. fitted tides)"
+pair = "mg"
+gauge = "540063"
+stat = "new_hw_level_cm"
+since = "2026-11-01"
+then = -0.0
+[[finding.figures]]
+label = "The same, change per metre of the Bar's tide range"
+pair = "mg"
+gauge = "540063"
+stat = "new_hw_level_trend"
+since = "2026-11-01"
+then = 1.9
+[[finding.figures]]
+label = "Colleges Crossing, new tides from 5 Dec"
+pair = "mg"
+gauge = "540063"
+stat = "new_hw_level_cm"
+since = "2026-12-05"
+holds = "abs<= 5"
+min_n = 20
+[[finding.figures]]
+label = "New tides from 5 Dec, change per metre of the Bar's tide range"
+pair = "mg"
+gauge = "540063"
+stat = "new_hw_level_trend"
+since = "2026-12-05"
+holds = "abs<= 5"
+min_n = 20
