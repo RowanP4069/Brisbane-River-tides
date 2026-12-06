@@ -141,6 +141,7 @@ A **sandbox**, not predictions (the "Guesses" link on every page; kept out of se
 - `river_tides.py --sandbox` builds it.
 - A guess tuned on a day's data can't count as a test on that day (`not_a_test_on`). Changing a guess means a new date on its row; git keeps the old value.
 - Guesses are not hypotheses. Claims tested against data set in advance stay in `docs/hypotheses.md`, and only they can ever reach the Height predictions page.
+- Physical rules any model of the estuary should follow (a smooth, nearly flat surface; later upstream; mean level not falling upstream; and so on) are in [`docs/rules.md`](docs/rules.md), with what is known for each and where MSQ's figures and the guesses break them. A Sanity Check page to show those checks at each build is planned (roadmap item 39).
 
 ## Run it locally
 
