@@ -1,0 +1,131 @@
+# Numbers for the Sanity Check page (roadmap item 39b, build_sanity.py).
+#
+# docs/rules.md is the readable source of the rules; this file holds only the numbers the
+# page needs, so the build can read them. Every 'text' below must appear word for word in
+# docs/rules.md (tests/test_sanity.py checks it), so the two can't drift apart: change a
+# number here only with a dated amendment there.
+#
+# 'known' lists the breaks rules.md already names under each rule's 'Known breaks'. A break
+# on the page that overlaps one of them is labelled known; any other break is new.
+
+[scope]
+end_km = 83.8                 # the Colleges Crossing run; the guesses are checked to here
+text = "km 83.8"
+spacing_km = 0.5              # as on the Predictions and Guesswork pages
+step_min = 10
+
+# The reference cycle: the pictures are drawn for it, and it opens first in the list.
+# 20 Nov to 4 Dec 2026, low flow 22 to 30 Nov (finding F14, item 26).
+[reference]
+start = "2026-11-20"
+end = "2026-12-05"            # exclusive: the cycle runs to the end of 4 Dec
+label = "20 Nov to 4 Dec 2026 (reference)"
+picture_day = "2026-11-27"    # the low-flow day of the prototype picture
+
+[rules.R1]
+title = "The surface is smooth"
+limit = 1.0                   # cm per km: change of slope between neighbouring 0.5 km stretches
+text = "1 cm per km"
+
+[rules.R2]
+title = "The surface is nearly flat"
+limit = 3.0                   # cm per km
+text = "3 cm per km"
+
+[rules.R3]
+title = "The pattern moves with the tide"
+limit = 1.0                   # minutes: the near-slack band one stretch upstream passes this much earlier
+text = "1 minute"
+match_min = 60                # method: a band is followed to the next stretch within this
+judged = false                # trial method: its finds are listed, not labelled (rules.md amendment)
+why = "Trial method: what it finds is listed for a look, not judged yet."
+
+[rules.R4]
+title = "Later upstream"
+limit = 0.0                   # minutes: any fall in a lag going upstream
+text = "arrive later"
+
+[rules.R5]
+title = "The mean level doesn't fall going upstream"
+limit = 0.2                   # cm per km of fall allowed (rounding)
+text = "0.2 cm per km"
+
+[rules.R6]
+title = "Low tide near the head of the tide"
+checked = false
+why = "No gauge above Moggill reads low water yet, so there is nothing to check a model against."
+text = "No gauge above Moggill reads low water yet"
+
+[rules.R7]
+title = "Tide size and timing change smoothly"
+range_limit = 2.0             # cm per km: change of the tide's range gradient (twice R1: a range is two amplitudes)
+text = "2 cm per km"
+
+[rules.R8]
+title = "Gauges and the model should agree"
+level_limit = 8.0             # cm: mean level, the Bar's surge taken off
+time_limit = 5.0              # minutes: mean high- and low-water timing
+text = "5 minutes"
+level_text = "8 cm"
+min_tides = 6                 # method: a gauge needs this many tides in the cycle to be judged
+
+[known_near]
+near_km = 1.0                 # 'at' entries: within this of an MSQ station or a guess
+
+# ---- breaks rules.md already names --------------------------------------------------
+# model: "msq", "guesses" or "both". km = [from, to]; at = "stations" or "guesses";
+# gauge = a gauge's sensor id (R8).
+
+[[known]]
+rule = "R1"
+model = "both"
+at = "stations"
+note = "Straight lines between MSQ stations (R1)"
+
+[[known]]
+rule = "R1"
+model = "both"
+km = [35.5, 37.5]
+note = "Lag join, Tennyson to Indooroopilly; item 39c"
+
+[[known]]
+rule = "R4"
+model = "msq"
+km = [35.9, 45.0]
+note = "MSQ's lag reversal, Tennyson to Seventeen Mile Rocks; item 2"
+
+[[known]]
+rule = "R4"
+model = "guesses"
+km = [35.5, 37.0]
+note = "Step where the guessed lags join MSQ's at Oxley Creek"
+
+[[known]]
+rule = "R5"
+model = "both"
+km = [16.0, 20.0]
+note = "Mean level falls around the city"
+
+[[known]]
+rule = "R5"
+model = "both"
+km = [37.0, 57.0]
+note = "Mean level falls, Oxley Creek to Wacol"
+
+[[known]]
+rule = "R7"
+model = "both"
+at = "stations"
+note = "A corner at every MSQ station (R7)"
+
+[[known]]
+rule = "R7"
+model = "guesses"
+at = "guesses"
+note = "A corner at every guess (R7)"
+
+[[known]]
+rule = "R8"
+model = "both"
+gauge = "E1764"
+note = "Moggill: taken as water (G-msl-moggill); its zero to ask, item 38"

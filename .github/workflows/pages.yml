@@ -2,6 +2,7 @@
 #   https://rowanp4069.github.io/Brisbane-River-tides/             predictions
 #   https://rowanp4069.github.io/Brisbane-River-tides/gauges.html  measured gauges
 #   https://rowanp4069.github.io/Brisbane-River-tides/compare.html comparisons
+#   https://rowanp4069.github.io/Brisbane-River-tides/sanity.html  sanity check
 #   https://rowanp4069.github.io/Brisbane-River-tides/report.html  report the flow
 #   https://rowanp4069.github.io/Brisbane-River-tides/results.html report the flow (results)
 #   https://rowanp4069.github.io/Brisbane-River-tides/status.html  data status
@@ -65,6 +66,10 @@ jobs:
       # Interpretation (item 28): the dated findings in data/findings.toml, their figures
       # worked out again from the Comparisons CSVs just written (output/compare/).
       - run: python build_interpretation.py --stamp --out site/interpretation.html
+      # Sanity check (item 39b): both models against the rules in docs/rules.md, with the numbers
+      # in data/rules.toml; R8 uses the readings and the Comparisons CSVs just written. A
+      # broken rule never fails the build: it is a reason to look, not a verdict.
+      - run: python build_sanity.py --stamp --out site/sanity.html
       # Report the flow: the form page, with the last 30 days of reports on its map.
       - run: python build_report.py --stamp --out site/report.html
       # Report the flow (results): every report and field observation so far, by reach,

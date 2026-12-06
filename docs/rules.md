@@ -142,4 +142,26 @@ time.
 
 ## Amendments
 
-(none yet)
+### 2026-12-06: how the Sanity Check page judges each rule (item 39b)
+
+The page needs a number for every rule it checks. Four rules gave none; these are added,
+all provisional. The page reads them from data/rules.toml, which must match this file.
+
+- **R3:** the near-slack band is followed from each 0.5 km stretch to the next, as the
+  moment the surface slope there changes sign. It is a break if the band reaches a
+  stretch more than 1 minute *earlier* than the stretch below it (stepping back), or
+  doesn't reach it at all (stalled: the slope there never changes sign). This is a
+  trial: on the reference cycle it finds steps back of up to an hour and many stalls,
+  most likely where the surface is nearly flat and the band jumps, so the page lists
+  what it finds without judging until the method has been checked.
+- **R4:** any fall in the high- or low-water lag going upstream, however small.
+- **R5:** the mean level over the cycle may fall by up to 0.2 cm per km between
+  neighbouring stretches before it counts as a break (rounding).
+- **R7:** a corner in the lag is judged by the kink it puts in the surface, so it is
+  covered by R1 and not counted twice. A corner in the tide's size: the range's slope
+  along the river changing by more than 2 cm per km between neighbouring stretches
+  (twice the R1 figure, as a range spans high and low water).
+- **R8:** a gauge breaks the rule if its mean level, with the Bar's surge taken off,
+  is more than 8 cm from the model's, or its mean high- or low-water timing more than
+  5 minutes. Only low-flow days count (the scope above), and level is judged only at
+  gauges read in m AHD. A gauge needs 6 tides in the period to be judged.

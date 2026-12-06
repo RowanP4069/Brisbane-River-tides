@@ -178,7 +178,7 @@ class Page(unittest.TestCase):
         self.assertEqual(page.count('class="pic narrow"'), 1)
         # One link bar entry per page, Interpretation fifth.
         nav = re.search(r'<nav class="pages">(.*?)</nav>', page).group(1)
-        self.assertEqual(re.findall(r">([^<]+)</a>", nav)[4], "Interpretation")
+        self.assertEqual(re.findall(r">([^<]+)</a>", nav)[5], "Interpretation")
 
     def test_review_marked(self):
         with tempfile.TemporaryDirectory() as d:
@@ -295,11 +295,11 @@ class Withdrawn(unittest.TestCase):
 
 
 class LinkBars(unittest.TestCase):
-    def test_every_template_has_interpretation_fifth(self):
+    def test_every_template_has_the_same_link_bar(self):
         for t in sorted((ROOT / "web").glob("*_template.html")):
             nav = re.search(r'<nav class="pages">(.*?)</nav>', t.read_text(encoding="utf-8")).group(1)
             names = re.findall(r">([^<]+)</a>", nav)
-            self.assertEqual(names, ["Predictions", "Measurements", "Guesses", "Comparisons", "Interpretation",
+            self.assertEqual(names, ["Predictions", "Measurements", "Guesses", "Comparisons", "Sanity check", "Interpretation",
                                      "Report the flow", "Report the flow (results)", "Data status", "GitHub"], t.name)
 
 

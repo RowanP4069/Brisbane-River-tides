@@ -94,7 +94,7 @@
 </head>
 <body>
 <header>
-  <nav class="pages"><a href="index.html" aria-current="page">Predictions</a><a href="gauges.html">Measurements</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="compare.html">Comparisons</a><a href="interpretation.html">Interpretation</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="status.html">Data status</a><a href="https://github.com/RowanP4069/Brisbane-River-tides" title="The project's code and data on GitHub">GitHub</a></nav>
+  <nav class="pages"><a href="index.html" aria-current="page">Predictions</a><a href="gauges.html">Measurements</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="compare.html">Comparisons</a><a href="sanity.html">Sanity check</a><a href="interpretation.html">Interpretation</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="status.html">Data status</a><a href="https://github.com/RowanP4069/Brisbane-River-tides" title="The project's code and data on GitHub">GitHub</a></nav>
   <p id="sandboxBanner" hidden>Sandbox. Guesses, not predictions. Above Kholo Creek every height here comes
     from a named, dated guess (listed at the bottom of the page), not from published tide figures. Lower down, where
     the bars are pale and hatched, the height ratios and lags are our own, measured at the
@@ -389,6 +389,14 @@ if (P.lat_ahd_m) {
   const o = document.createElement("option");
   o.value = "ahd"; o.textContent = "m AHD (survey marks, guessed between)";
   document.getElementById("base").appendChild(o);
+  // Item 39d: each place's LAT lies at a different depth below AHD, so the water's slope
+  // along the river is only real in m AHD (docs/rules.md, Heights).
+  const note = document.createElement("small");
+  note.style.cssText = "display:block;color:#5d6873;font-size:11px";
+  note.textContent = "Slopes are only real in m AHD";
+  document.getElementById("base").title = "Each place's LAT lies at a different depth below AHD, " +
+    "so the water's slope along the river is only real in m AHD (see the Sanity check page).";
+  document.getElementById("base").parentNode.appendChild(note);
 }
 
 // Compute the window starting at startMs, and everything derived from it.

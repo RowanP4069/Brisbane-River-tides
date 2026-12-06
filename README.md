@@ -18,6 +18,7 @@ Interactive pages that show the **predicted tide** along the Brisbane River, fro
   - [Limitations](#limitations)
 - [Gauges (measured)](#gauges-measured)
 - [Comparisons](#comparisons)
+- [Sanity check](#sanity-check)
 - [Interpretation](#interpretation)
 - [Report the flow](#report-the-flow)
   - [Results page](#results-page)
@@ -38,6 +39,7 @@ All the pages share a link bar at the top, in this order. The site is rebuilt ev
 | Measurements | [gauges.html](https://rowanp4069.github.io/Brisbane-River-tides/gauges.html) | Measured river levels from the last 24 to 72 hours |
 | Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox carrying the model on above Kholo Creek with named guesses |
 | Comparisons | [compare.html](https://rowanp4069.github.io/Brisbane-River-tides/compare.html) | Any two of the saved readings, the predictions and the guesses compared, for a period you choose |
+| Sanity check | [sanity.html](https://rowanp4069.github.io/Brisbane-River-tides/sanity.html) | Whether the predictions and the guesses obey the physical rules in [docs/rules.md](docs/rules.md), with the breaks labelled known or new |
 | Interpretation | [interpretation.html](https://rowanp4069.github.io/Brisbane-River-tides/interpretation.html) | What the differences tell us: dated findings in plain language, each with a picture, their figures worked out again every night |
 | Report the flow | [report.html](https://rowanp4069.github.io/Brisbane-River-tides/report.html) | Report which way the water was moving (citizen science) |
 | Report the flow (results) | [results.html](https://rowanp4069.github.io/Brisbane-River-tides/results.html) | Every report and field observation so far, by reach |
@@ -99,6 +101,12 @@ The **Comparisons** page (`compare.html`; called Measured vs predicted before v0
 
 `docs/data-sources.md` describes the sources.
 
+## Sanity check
+
+The **Sanity check** page (`sanity.html`, noindex; roadmap item 39) checks both models, MSQ's figures on the Predictions page and the guesses on the Guesswork page, against the physical rules the tidal river should follow, written in [`docs/rules.md`](docs/rules.md): a smooth, nearly flat surface, the tide arriving later upstream, a mean level that doesn't fall going upstream, and so on. The scope is the Bar to the Colleges Crossing run at low flow, in m AHD, using the Bar's predicted tides (so it tests the models, not the weather); only R8 (gauges agree with the model) uses readings.
+
+A scorecard of rules by models opens on a reference cycle (20 Nov to 4 Dec 2026) and can be switched to any spring–neap cycle, neap to neap, of the Bar predictions held. Below it, for the reference cycle, each rule has a picture and a list of breaks. A break is labelled **known** when `docs/rules.md` already names it (listed in [`data/rules.toml`](data/rules.toml)) and **new** otherwise. A break is a reason to look, not a verdict; nothing on the page stops the build. The thresholds are in `data/rules.toml`, and a test checks that each one appears word for word in `docs/rules.md`, so the two can't drift apart. `build_sanity.py` builds the page and `sanity.py` does the checking.
+
 ## Interpretation
 
 The **Interpretation** page (`interpretation.html`, noindex) says what the differences on the Comparisons page tell us, as dated findings in plain language, each with a picture drawn from the data. Each finding is a **conclusion** (seen at two or more neighbouring gauges, from 20 or more tides each, and not resting on figures fitted to the same tides), a **hypothesis** (with what would show it wrong written down first) or an **open question**.
@@ -141,7 +149,7 @@ A **sandbox**, not predictions (the "Guesses" link on every page; kept out of se
 - `river_tides.py --sandbox` builds it.
 - A guess tuned on a day's data can't count as a test on that day (`not_a_test_on`). Changing a guess means a new date on its row; git keeps the old value.
 - Guesses are not hypotheses. Claims tested against data set in advance stay in `docs/hypotheses.md`, and only they can ever reach the Height predictions page.
-- Physical rules any model of the estuary should follow (a smooth, nearly flat surface; later upstream; mean level not falling upstream; and so on) are in [`docs/rules.md`](docs/rules.md), with what is known for each and where MSQ's figures and the guesses break them. A Sanity Check page to show those checks at each build is planned (roadmap item 39).
+- Physical rules any model of the estuary should follow (a smooth, nearly flat surface; later upstream; mean level not falling upstream; and so on) are in [`docs/rules.md`](docs/rules.md), with what is known for each and where MSQ's figures and the guesses break them. The [Sanity check](#sanity-check) page shows those checks at each build (roadmap item 39).
 
 ## Run it locally
 
@@ -159,6 +167,7 @@ You only need this to make pages for other dates or settings, or to work on the 
 | Guesses | `river_tides.py --sandbox` | `output/guesswork.html` |
 | Gauges | `build_gauges.py` | `output/gauges.html` |
 | Comparisons | `compare_gauges.py` | `output/compare.html` |
+| Sanity check | `build_sanity.py` (after `compare_gauges.py`) | `output/sanity.html` |
 | Interpretation | `build_interpretation.py` (after `compare_gauges.py`) | `output/interpretation.html` |
 | Report the flow | `build_report.py` | `output/report.html` |
 | Report the flow (results) | `build_results.py` | `output/results.html` |
