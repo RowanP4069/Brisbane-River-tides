@@ -126,7 +126,7 @@ def run_cycle(cfg, models, bar, a, b, stations_km, guesses_km, gauges=None):
     for m, p in models.items():
         h = bar.surface(p, T)
         surf[m] = h
-        for rule, bl in S.check_model(cfg, m, p, h, T).items():
+        for rule, bl in S.check_model(cfg, m, p, h, T, bar.turns).items():
             out[rule][m] = bl
     rows = None
     if gauges is not None:
@@ -157,8 +157,9 @@ def scorecard(cfg, res, rows):
                 if R[rule].get("judged") is False and bl:
                     c["status"] = "trial"
                     c.pop("new", None)
-                if bl and rule in UNITS:
-                    w = max(bl, key=lambda x: abs(x["worst"] or 0))["worst"]
+                wl = [x for x in bl if rule != "R3" or "steps back" in x["what"]]
+                if wl and rule in UNITS:
+                    w = max(wl, key=lambda x: abs(x["worst"] or 0))["worst"]
                     if w is not None:
                         c["worst"] = f"{abs(w):.1f} {UNITS[rule]}"
             card[rule][m] = c
@@ -284,6 +285,34 @@ def pic_slope_maps(models, bar, day, scope_end):
     return "".join(out) + scale
 
 
+def pic_r3(models, surf, res):
+    """R3: per model, the steady slope (average) and the tide's swing around it (5 to 95% of
+    the time), with the R3 breaks shaded. Where the swing hardly crosses zero, the slope
+    seldom turns (blocked); where the steady slope steps, the turn jumps (steps back)."""
+    out = []
+    for m, p in models.items():
+        km = p.chainage_km.to_numpy(float)
+        mean, lo, hi = S.steady_slope(surf[m], km)
+        ax = Axes(680, 190, 0, 84, -6, 6, T=18)
+        o = ax.frame([-6, -3, 0, 3, 6], "cm per km")
+        o.append(f'<text class="lab" x="{ax.L}" y="12">{E(S.MODELS[m])}</text>')
+        o += ax.bands(res["R3"][m], "#e08a2c")
+        # step outlines: each stretch is flat between its two points
+        xs = np.repeat(km, 2)[1:-1]
+        up, dn, mid = (np.clip(np.repeat(v, 2), -6, 6) for v in (hi, lo, mean))
+        poly = " ".join(f"{ax.X(x):.1f},{ax.Y(y):.1f}" for x, y in zip(xs, up)) + " " + \
+            " ".join(f"{ax.X(x):.1f},{ax.Y(y):.1f}" for x, y in zip(xs[::-1], dn[::-1]))
+        o.append(f'<polygon points="{poly}" fill="#9cc3e6" opacity="0.55"/>')
+        o.append(f'<line class="zero" x1="{ax.L}" x2="{ax.W - ax.R}" y1="{ax.Y(0):.1f}" y2="{ax.Y(0):.1f}"/>')
+        o.append(ax.line(xs, mid, "#b2182b", width=1.8))
+        o.append("</svg>")
+        out.append("".join(o))
+    return "".join(out) + ('<p class="legend"><span><i style="border-color:#9cc3e6;border-top-width:8px"></i>'
+                           "the tide's swing of slope (5 to 95% of the time)</span>"
+                           '<span><i style="border-color:#b2182b"></i>steady slope (the average)</span>'
+                           "<span>shaded amber: R3 breaks (darker: new)</span></p>")
+
+
 def pic_lags(models, res):
     ax = Axes(680, 240, 0, 84, 0, 200)
     o = ax.frame([0, 50, 100, 150, 200], "minutes after the Bar")
@@ -375,6 +404,8 @@ def breaks_table(cfg, rule, res):
         for b in res[rule][m]:
             where = f"km {b['km_from']:g}" + (f" to {b['km_to']:g}" if b["km_to"] != b["km_from"] else "")
             worst = "" if b["worst"] is None else f"{abs(b['worst']):.1f} {UNITS.get(rule, '')}".strip()
+            if rule == "R3" and "blocked" in b["what"]:
+                worst = f"{int(b['worst'])} tides"
             if rule == "R8":
                 worst = ""
             when = f" ({datetime.strptime(b['when'], '%Y-%m-%d %H:%M'):%-d %b %H:%M})" if b["when"] else ""
@@ -455,9 +486,13 @@ def build(args):
                f'<figure>{pic_slope_maps(models, bar, day, end)}</figure>' + breaks_table(cfg, "R2", res)))
     sec.append(rule_section(cfg, "R3", '<p>At near-slack water, around the top and bottom of each tide, the slope '
                'flips between flood and ebb; that flip travels up the river with the tide, and nothing stays fixed '
-               'in place.</p>'
-               f'<p class="trial">{E(R["R3"]["why"])} See the slope pictures under R2.</p>'
-               + breaks_table(cfg, "R3", res)))
+               'in place. Checked twice for every high and low water at the Bar: the slope must turn at every place '
+               '(otherwise <b>blocked</b>), and later going upstream (otherwise it <b>steps back</b>).</p>'
+               '<p>The pictures show why it breaks. The <b>steady slope</b> (red, the slope averaged over the tides) is a '
+               'staircase that changes at each MSQ station and each guess, because mean levels and LATs are joined by '
+               'straight lines. Where the tide\'s swing (blue) hardly reaches past zero, the slope seldom turns; where '
+               'the staircase steps, the turn jumps. A smooth mean surface should clear most of these.</p>'
+               f'<figure>{pic_r3(models, surf, res)}</figure>' + breaks_table(cfg, "R3", res)))
     sec.append(rule_section(cfg, "R4", '<p>High water and low water should both arrive later the further up the '
                'river. The model\'s own delays after the Bar; a shaded band is where one falls going upstream.</p>'
                f'<figure>{pic_lags(models, res)}</figure>' + breaks_table(cfg, "R4", res)))

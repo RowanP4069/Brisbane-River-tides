@@ -36,9 +36,9 @@ text = "3 cm per km"
 title = "The pattern moves with the tide"
 limit = 1.0                   # minutes: the near-slack band one stretch upstream passes this much earlier
 text = "1 minute"
-match_min = 60                # method: a band is followed to the next stretch within this
-judged = false                # trial method: its finds are listed, not labelled (rules.md amendment)
-why = "Trial method: what it finds is listed for a look, not judged yet."
+match_min = 150               # method: a Bar turn is found at a stretch within this of its expected time
+edge_min = 90                 # method: turns expected this near either end of the period aren't judged
+match_text = "2.5 hours"
 
 [rules.R4]
 title = "Later upstream"
@@ -87,6 +87,55 @@ rule = "R1"
 model = "msq"
 km = [35.5, 37.5]
 note = "Lag join, Tennyson to Indooroopilly (the guesses since G-lag-st-lucia, 39c: no longer)"
+
+[[known]]
+rule = "R3"
+model = "both"
+at = "stations"
+what = "steps back"
+note = "The steady slope steps at each MSQ station (straight lines of MSL and LAT), so the turn jumps there (R3)"
+
+[[known]]
+rule = "R3"
+model = "guesses"
+at = "guesses"
+what = "steps back"
+note = "The steady slope steps at each guess, as at the stations (R3)"
+
+[[known]]
+rule = "R3"
+model = "both"
+km = [5.5, 9.5]
+what = "blocked"
+note = "Pinkenba to Cairncross Dock: MSQ's mean level steps 1.32 to 1.39 m (R3)"
+
+[[known]]
+rule = "R3"
+model = "msq"
+km = [37.5, 45.0]
+what = "blocked"
+note = "Indooroopilly to Seventeen Mile Rocks, where MSQ's lags run backwards (R3)"
+
+[[known]]
+rule = "R3"
+model = "msq"
+km = [69.0, 75.8]
+what = "blocked"
+note = "Moggill Ferry to Kholo Creek: MSQ's mean level falls (R3, R5)"
+
+[[known]]
+rule = "R3"
+model = "guesses"
+km = [61.5, 68.5]
+what = "blocked"
+note = "Goodna to Moggill: the G-msl-moggill rise, a steady 1.7 cm per km (R3)"
+
+[[known]]
+rule = "R3"
+model = "guesses"
+km = [32.0, 35.5]
+what = "blocked"
+note = "St Lucia to Tennyson, on a few tides (R3)"
 
 [[known]]
 rule = "R4"

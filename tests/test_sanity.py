@@ -29,7 +29,7 @@ class RulesFile(unittest.TestCase):
         italics ignored), so a threshold can't change in one without the other."""
         md = re.sub(r"[*_]", "", (ROOT / "docs" / "rules.md").read_text(encoding="utf-8"))
         md = re.sub(r"\s+", " ", md)
-        texts = [CFG["scope"]["text"]] + [v[k] for v in CFG["rules"].values() for k in ("text", "level_text") if k in v]
+        texts = [CFG["scope"]["text"]] + [v[k] for v in CFG["rules"].values() for k in ("text", "level_text", "match_text") if k in v]
         for t in texts:
             self.assertIn(t, md, f"'{t}' (data/rules.toml) is not in docs/rules.md")
 
@@ -63,6 +63,39 @@ class Checks(unittest.TestCase):
         self.assertEqual(S.r2_steep(flat(self.km, 2.9), self.km, T, 3.0, "msq"), [])
         b = S.r2_steep(flat(self.km, -3.5), self.km, T, 3.0, "msq")
         self.assertEqual((b[0]["km_from"], b[0]["km_to"]), (0.0, 10.0))
+
+    def wave(self, lag_per_km, steady=None, km=None):
+        """A tide wave travelling up the river at lag_per_km(km) minutes per km, 12 h period,
+        over 3 days at 10-minute steps, plus a steady surface (m) if given. Returns
+        h, pts, times, turns."""
+        km = self.km if km is None else km
+        lag = np.cumsum(np.r_[0, np.diff(km) * lag_per_km(km[1:])])
+        times = pd.date_range("2026-11-20", periods=3 * 144, freq="10min")
+        tm = np.arange(len(times)) * 10.0
+        h = 0.8 * np.cos(2 * np.pi * (tm[:, None] - lag[None, :]) / 720)
+        if steady is not None:
+            h = h + steady[None, :]
+        tt = pd.DatetimeIndex([times[0] + pd.Timedelta(minutes=360 * k) for k in range(13)])
+        pts = pd.DataFrame({"chainage_km": km, "lag_hw_min": lag, "lag_lw_min": lag})
+        return h, pts, times, (tt, None, None)
+
+    def test_r3_clean_wave_passes(self):
+        h, p, t, turns = self.wave(lambda k: np.full_like(k, 2.0))
+        self.assertEqual(S.r3_band(h, p, t, turns, 1.0, 150, 90, "msq"), [])
+
+    def test_r3_blocked_by_a_steady_slope(self):
+        km = np.arange(0, 20.01, 0.5)
+        steady = np.where(km > 10, (km - 10) * 0.05, 0.0)               # +5 cm per km above km 10
+        h, p, t, turns = self.wave(lambda k: np.full_like(k, 2.0), steady, km)
+        b = S.r3_band(h, p, t, turns, 1.0, 150, 90, "msq")
+        bl = [x for x in b if "blocked" in x["what"]]
+        self.assertEqual(len(bl), 1)
+        self.assertGreaterEqual(bl[0]["km_from"], 10.0)
+
+    def test_r3_steps_back(self):
+        h, p, t, turns = self.wave(lambda k: np.where((k > 5) & (k <= 5.5), -10.0, 2.0))  # lag falls 5 min
+        b = S.r3_band(h, p, t, turns, 1.0, 150, 90, "msq")
+        self.assertTrue(any("steps back" in x["what"] and x["km_from"] <= 5.5 <= x["km_to"] for x in b), b)
 
     def test_r4_a_fall_in_a_lag(self):
         p = pd.DataFrame({"chainage_km": [0, 1, 2, 3], "lag_hw_min": [0, 10, 8, 12], "lag_lw_min": [0, 10, 20, 30]})

@@ -174,3 +174,30 @@ gauges agree with MSQ within a minute. On 20 Nov to 4 Dec 2026 the guesses' wors
 at km 36 to 37 fell from 13 to about 1 cm per km, and their low-water lag no longer falls
 at Oxley Creek. The known breaks under R1, R4 and R7 that name the km 36 to 37 join and
 the step at Oxley Creek now apply to MSQ's figures only.
+
+### 2026-12-06: R3 judged, with a new method (item 39f)
+
+The trial method above followed the band from stretch to stretch and lost it where the
+slope seldom changes sign. R3 is now two checks, tied to the Bar's tides. Each high and
+low water at the Bar is looked for at every 0.5 km stretch as the moment the slope there
+changes sign, within 2.5 hours of the Bar's turn plus that stretch's delay.
+
+- **Blocked:** a stretch where the slope doesn't change sign on some tides. The band
+  can't pass it.
+- **Steps back:** where a stretch and the one below it both turn on the same tide, the
+  upstream one turning more than 1 minute earlier.
+
+Most breaks have one cause: the *steady* slope (the slope averaged over the tides) is a
+staircase that changes at every MSQ station and every guess, because mean levels and
+LATs are joined by straight lines between them. Where the steady slope is nearly as big
+as the tide's own swing of slope, the slope seldom changes sign (blocked); where it
+steps, the moment of turning jumps (steps back).
+
+- *Known breaks (2026-12-06), reference cycle 20 Nov to 4 Dec 2026:* steps back at the
+  MSQ stations (both models) and at the guesses (the guesses). Blocked: km 5.5 to 9.5
+  in both (MSQ's mean level steps from 1.32 to 1.39 m between Pinkenba and Cairncross
+  Dock, a steady 1.8 cm per km; no turn on 52 of 57 tides); MSQ's figures at km 37.5 to
+  45 (20 tides) and 69 to 75.8 (4 tides); the guesses at km 61.5 to 68.5, from the
+  G-msl-moggill rise (a steady 1.7 cm per km; 20 tides), and at km 32 to 35.5 (2 tides).
+- *The fix:* a smooth mean surface (item 39c) should clear most of these together with
+  the R1, R5 and R7 breaks.

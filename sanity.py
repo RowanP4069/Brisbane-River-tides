@@ -148,43 +148,56 @@ def slack_crossings(s_col, t_min):
     return t_min[i] + frac * (t_min[i + 1] - t_min[i]), np.sign(b[i])
 
 
-def r3_band(h, km, times, limit, match_min, model):
-    """R3: follow the near-slack band (the slope changing sign) from each stretch to the
-    next one upstream. A band that arrives more than limit minutes earlier there steps
-    back; one with no crossing of the same sign within match_min has stalled. Crossings
-    within match_min of either end of the period are not followed."""
+def r3_band(h, pts, times, turns, limit, match_min, edge_min, model):
+    """R3: the near-slack band (the surface slope changing sign) must pass every stretch on
+    every tide, and arrive later going upstream. Each of the Bar's turns (high and low
+    water, bar_turns) is looked for at each stretch as the slope flip nearest the turn's
+    time plus the stretch's mean lag, within match_min. A stretch with no flip for a turn
+    is blocked on that tide; where a stretch and the one below it both flip for the same
+    turn, the upstream flip coming more than limit minutes earlier steps back. Turns whose
+    expected time falls within edge_min of either end of the period are not judged.
+    Returns breaks; worst is the number of tides blocked, or the minutes stepped back."""
+    km = pts.chainage_km.to_numpy(float)
     s = slopes(h, km)
-    t = (pd.DatetimeIndex(times) - pd.DatetimeIndex(times)[0]).total_seconds().to_numpy() / 60
-    cross = [slack_crossings(s[:, j], t) for j in range(s.shape[1])]
-    back = np.full(s.shape[1], np.nan)       # most negative delay into stretch j
-    back_t = np.zeros(s.shape[1])
-    stall = np.zeros(s.shape[1], int)
-    for j in range(1, s.shape[1]):
-        (t0, d0), (t1, d1) = cross[j - 1], cross[j]
-        for tc, dc in zip(t0, d0):
-            if tc < match_min or tc > t[-1] - match_min:
-                continue
-            c = t1[(d1 == dc) & (np.abs(t1 - tc) <= match_min)]
-            if c.size == 0:
-                stall[j] += 1
-                continue
-            dt = float(c[np.abs(c - tc).argmin()] - tc)
-            if np.isnan(back[j]) or dt < back[j]:
-                back[j], back_t[j] = dt, tc
-    flag = (np.nan_to_num(back, nan=0.0) < -limit) | (stall > 0)
+    ti = pd.DatetimeIndex(times)
+    tm = (ti - ti[0]).total_seconds().to_numpy() / 60
+    tt = turns[0]
+    tb = (tt[(tt >= ti[0]) & (tt <= ti[-1])] - ti[0]).total_seconds().to_numpy() / 60
+    lag = ((pts.lag_hw_min + pts.lag_lw_min) / 2).to_numpy(float)
+    want = tb[:, None] + ((lag[1:] + lag[:-1]) / 2)[None, :]          # [turn, stretch]
+    judged = (want >= tm[0] + edge_min) & (want <= tm[-1] - edge_min)
+    flip = np.full(want.shape, np.nan)
+    for j in range(s.shape[1]):
+        tc, _ = slack_crossings(s[:, j], tm)
+        if tc.size == 0:
+            continue
+        d = np.abs(tc[None, :] - want[:, j][:, None])
+        k = d.argmin(axis=1)
+        ok = judged[:, j] & (d[np.arange(len(tb)), k] <= match_min)
+        flip[ok, j] = tc[k[ok]]
+    missing = (judged & np.isnan(flip)).sum(axis=0)
+    n_tides = judged.sum(axis=0)
+    step = np.diff(flip, axis=1)                                      # stretch j+1 minus j, per turn
+    with np.errstate(all="ignore"):
+        back = np.r_[np.nan, np.where(np.isnan(step).all(axis=0), np.nan, np.nanmin(np.where(np.isnan(step), np.inf, step), axis=0))]
+        back_at = np.r_[0, np.nanargmin(np.where(np.isnan(step), np.inf, step), axis=0)]
     out = []
-    t0 = pd.DatetimeIndex(times)[0]
-    for i0, i1 in runs(flag):
-        seg = slice(i0, i1 + 1)
-        ns = int(stall[seg].sum())
-        b = back[seg]
-        if np.isfinite(b).any() and np.nanmin(b) < -limit:
-            i = i0 + int(np.nanargmin(b))
-            what = "min earlier upstream (steps back)" + (f"; stalled {ns} times" if ns else "")
-            out.append(_brk("R3", model, km[i0], km[i1 + 1], back[i], t0 + pd.Timedelta(minutes=back_t[i]), what))
-        else:
-            out.append(_brk("R3", model, km[i0], km[i1 + 1], None, None, f"stalled {ns} times"))
-    return out
+    for i0, i1 in runs(missing > 0):
+        i = i0 + int(missing[i0:i1 + 1].argmax())
+        out.append(_brk("R3", model, km[i0], km[i1 + 1], missing[i], None,
+                        f"no turn on {missing[i]} of {n_tides[i]} tides (blocked)"))
+    for i0, i1 in runs(np.nan_to_num(back, nan=0.0) < -limit):
+        i = i0 + int(np.nanargmin(back[i0:i1 + 1]))
+        when = ti[0] + pd.Timedelta(minutes=float(flip[back_at[i], i - 1]))
+        out.append(_brk("R3", model, km[i0], km[i1 + 1], back[i], when, "min earlier upstream (steps back)"))
+    return sorted(out, key=lambda b: b["km_from"])
+
+
+def steady_slope(h, km):
+    """Per stretch: the slope's average over the period and its 5th and 95th percentiles
+    (cm per km), for the R3 picture."""
+    s = slopes(h, km)
+    return s.mean(axis=0), np.percentile(s, 5, axis=0), np.percentile(s, 95, axis=0)
 
 
 def r4_lags(pts, limit, model):
@@ -237,13 +250,14 @@ def r7_size(h, km, limit, model):
     return out
 
 
-def check_model(cfg, model, pts, h, times):
-    """Every model rule (R1 to R5, R7) for one model over one period."""
+def check_model(cfg, model, pts, h, times, turns):
+    """Every model rule (R1 to R5, R7) for one model over one period. turns: the Bar's
+    turning points (river_tides.bar_turns), for R3."""
     R = cfg["rules"]
     km = pts.chainage_km.to_numpy(float)
     return {"R1": r1_kinks(h, km, times, R["R1"]["limit"], model),
             "R2": r2_steep(h, km, times, R["R2"]["limit"], model),
-            "R3": r3_band(h, km, times, R["R3"]["limit"], R["R3"]["match_min"], model),
+            "R3": r3_band(h, pts, times, turns, R["R3"]["limit"], R["R3"]["match_min"], R["R3"]["edge_min"], model),
             "R4": r4_lags(pts, R["R4"]["limit"], model),
             "R5": r5_mean(h, km, R["R5"]["limit"], model),
             "R7": r7_size(h, km, R["R7"]["range_limit"], model)}
@@ -299,6 +313,8 @@ def label(brk, cfg, stations_km, guesses_km):
     near = cfg["known_near"]["near_km"]
     for k in cfg.get("known", []):
         if k["rule"] != brk["rule"] or k["model"] not in (brk["model"], "both"):
+            continue
+        if "what" in k and k["what"] not in brk["what"]:
             continue
         if "gauge" in k:
             if brk.get("gauge") == k["gauge"]:
