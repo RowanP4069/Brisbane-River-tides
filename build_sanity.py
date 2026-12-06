@@ -453,7 +453,10 @@ def build(args):
                'diagonal bands are the tide travelling up the river; a stripe that stays put is a fault in the model '
                'at that place (R3 too).</p>'
                f'<figure>{pic_slope_maps(models, bar, day, end)}</figure>' + breaks_table(cfg, "R2", res)))
-    sec.append(rule_section(cfg, "R3", f'<p class="trial">{E(R["R3"]["why"])} See the slope pictures under R2.</p>'
+    sec.append(rule_section(cfg, "R3", '<p>At near-slack water, around the top and bottom of each tide, the slope '
+               'flips between flood and ebb; that flip travels up the river with the tide, and nothing stays fixed '
+               'in place.</p>'
+               f'<p class="trial">{E(R["R3"]["why"])} See the slope pictures under R2.</p>'
                + breaks_table(cfg, "R3", res)))
     sec.append(rule_section(cfg, "R4", '<p>High water and low water should both arrive later the further up the '
                'river. The model\'s own delays after the Bar; a shaded band is where one falls going upstream.</p>'
