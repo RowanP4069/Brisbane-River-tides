@@ -337,6 +337,7 @@ headline = "Our guessed delays put Oxley Creek and Jindalee back on time"
 body = [
   "On the Guesswork page, the delays from Tennyson to Wacol come from the Oxley Creek and Jindalee gauges instead of MSQ's tables (see F3). Against those guesses, high water at Oxley Creek is on average 2 minutes late and at Jindalee less than half a minute late (37 and 47 tides).",
   "The guesses were worked out from these same tides, so this shows they fit, not that they predict. The test is on tides from 30 November 2026 on.",
+  "Edit, 6 December 2026: the guessed delays now start lower down, at Port Office, with a guess at the St Lucia gauge added (roadmap item 39c), so 'from Tennyson to Wacol' above is out of date. The guesses this finding tests, at Oxley Creek and Jindalee, are unchanged, so the test goes on as written.",
 ]
 statement = "On new tides, the guessed delays stay within 3 minutes on average at both gauges."
 wrong_if = "after 20 or more new tides at either gauge, high water averages more than 3 minutes from the guess, counted against the Bar's own difference on the same days."

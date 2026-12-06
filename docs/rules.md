@@ -17,8 +17,8 @@ How this file works:
   readable. A rule that proves wrong is marked *withdrawn* with the reason, not deleted.
 - Numbers (thresholds) are **provisional**. They are first estimates from the gauges
   and will be tightened, or loosened, as more pairs of gauges are compared.
-- The Sanity Check page (roadmap item 39, planned) is meant to check every model
-  against these rules at each build and list the breaks.
+- The Sanity check page (roadmap item 39; sanity.html, since v0.32.0) checks every model
+  against these rules at each build and lists the breaks.
 
 **Scope.** The tidal estuary, from the Brisbane Bar (km 0) to the gravel run under the
 Colleges Crossing bridge (km 83.8), at **low flow**: little fresh water coming over Mt

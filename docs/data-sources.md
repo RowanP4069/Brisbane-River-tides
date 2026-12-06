@@ -140,7 +140,7 @@ Last 72 hours (5–8 Nov 2026): council gauge E1855 (AHD) compared with MSQ's of
 
 - Port Office agrees with the measured 1.22 m above, and Goodna with `compare_gauges.py`'s fits (about 1.06), so the method checks out.
 - The gauges page uses the Bar's figure (`BAR_LAT_BELOW_AHD` in `build_gauges.py`) to show the Bar in m AHD.
-- Kholo Creek's 0.944 is a survey figure for the Guesswork page's G-datum (guessed 1.10; Colleges Crossing's gauge suggests about 0.74). Not applied: that revision is on hold until discussed.
+- Kholo Creek's 0.944 is a survey figure for the Guesswork page's G-datum: applied since 2026-11-29 (roadmap item 33, settling item 23; it was guessed at 1.10 before, and Colleges Crossing's gauge then suggested about 0.74).
 
 ## Browser access (for live pages)
 
