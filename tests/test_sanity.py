@@ -126,11 +126,16 @@ class RealModels(unittest.TestCase):
         b = self.res["R4"]["msq"]
         self.assertTrue(any(x["km_from"] < 45 and x["km_to"] > 38 and x["label"] == "known" for x in b))
 
-    def test_worst_kink_at_the_lag_join(self):
-        for m in S.MODELS:
-            w = max(self.res["R1"][m], key=lambda x: x["worst"])
-            self.assertTrue(35 <= w["km_from"] <= 38, (m, w))
-            self.assertEqual(w["label"], "known")
+    def test_lag_join(self):
+        """MSQ's worst kink is its lag join at km 36 to 37 (known); the guesses' join was
+        fixed by G-lag-st-lucia (item 39c), so they keep no kink over 2 cm per km there and
+        no lag falling at Oxley Creek."""
+        w = max(self.res["R1"]["msq"], key=lambda x: x["worst"])
+        self.assertTrue(35 <= w["km_from"] <= 38, w)
+        self.assertEqual(w["label"], "known")
+        near = [x for x in self.res["R1"]["guesses"] if x["km_to"] >= 35 and x["km_from"] <= 38]
+        self.assertTrue(all(x["worst"] <= 2 for x in near), near)
+        self.assertEqual([x for x in self.res["R4"]["guesses"] if x["km_to"] >= 35 and x["km_from"] <= 38], [])
 
     def test_cycles(self):
         c = S.cycles(self.bar)

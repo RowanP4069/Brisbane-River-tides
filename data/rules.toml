@@ -84,21 +84,15 @@ note = "Straight lines between MSQ stations (R1)"
 
 [[known]]
 rule = "R1"
-model = "both"
+model = "msq"
 km = [35.5, 37.5]
-note = "Lag join, Tennyson to Indooroopilly; item 39c"
+note = "Lag join, Tennyson to Indooroopilly (the guesses since G-lag-st-lucia, 39c: no longer)"
 
 [[known]]
 rule = "R4"
 model = "msq"
 km = [35.9, 45.0]
 note = "MSQ's lag reversal, Tennyson to Seventeen Mile Rocks; item 2"
-
-[[known]]
-rule = "R4"
-model = "guesses"
-km = [35.5, 37.0]
-note = "Step where the guessed lags join MSQ's at Oxley Creek"
 
 [[known]]
 rule = "R5"

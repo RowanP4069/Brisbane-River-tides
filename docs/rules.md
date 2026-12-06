@@ -165,3 +165,12 @@ all provisional. The page reads them from data/rules.toml, which must match this
   is more than 8 cm from the model's, or its mean high- or low-water timing more than
   5 minutes. Only low-flow days count (the scope above), and level is judged only at
   gauges read in m AHD. A gauge needs 6 tides in the period to be judged.
+
+### 2026-12-06: the guesses' lag join fixed (item 39c)
+
+A guessed lag at the St Lucia gauge (G-lag-st-lucia, 61.5 min, measured) moves the lower
+end of the guessed lags from Tennyson (km 35.9) down to Port Office (km 19.9), where the
+gauges agree with MSQ within a minute. On 20 Nov to 4 Dec 2026 the guesses' worst kink
+at km 36 to 37 fell from 13 to about 1 cm per km, and their low-water lag no longer falls
+at Oxley Creek. The known breaks under R1, R4 and R7 that name the km 36 to 37 join and
+the step at Oxley Creek now apply to MSQ's figures only.

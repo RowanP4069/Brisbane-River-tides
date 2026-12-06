@@ -742,7 +742,7 @@ def guess_lag_table(guesses, st):
 
     Rows G-lag-<place> in guesses.csv, each with the place's km (measured at council
     gauges). They replace MSQ's lags between the MSQ station just below the first and
-    the one just above the last (lo_km, hi_km: Tennyson and Wacol); stations between
+    the one just above the last (lo_km, hi_km: Port Office and Wacol since G-lag-st-lucia, item 39c); stations between
     (Indooroopilly, Seventeen Mile Rocks, whose published lags run backwards) are skipped.
     Returns (lo_km, hi_km, table of chainage_km, lag_min, lag_hw_min and lag_lw_min,
     mouth to upstream). A guess is one lag for high and low water (item 4: the gauges
