@@ -39,6 +39,8 @@ text = "1 minute"
 match_min = 150               # method: a Bar turn is found at a stretch within this of its expected time
 edge_min = 90                 # method: turns expected this near either end of the period aren't judged
 match_text = "2.5 hours"
+judged = false                # back to trial, 2026-12-06 (rules.md amendment): the slope flip is not a sound test
+why = "Trial: not judged. Tests on smooth versions of the guesses showed the slope's turn can come earlier upstream even with no straight-line joins, where the tide grows, so a turn of the slope is not a sound test of slack water. What it finds is listed for a look."
 
 [rules.R4]
 title = "Later upstream"

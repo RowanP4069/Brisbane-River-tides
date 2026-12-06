@@ -486,12 +486,13 @@ def build(args):
                f'<figure>{pic_slope_maps(models, bar, day, end)}</figure>' + breaks_table(cfg, "R2", res)))
     sec.append(rule_section(cfg, "R3", '<p>At near-slack water, around the top and bottom of each tide, the slope '
                'flips between flood and ebb; that flip travels up the river with the tide, and nothing stays fixed '
-               'in place. Checked twice for every high and low water at the Bar: the slope must turn at every place '
+               'in place. Looked for twice for every high and low water at the Bar: the slope must turn at every place '
                '(otherwise <b>blocked</b>), and later going upstream (otherwise it <b>steps back</b>).</p>'
-               '<p>The pictures show why it breaks. The <b>steady slope</b> (red, the slope averaged over the tides) is a '
+               '<p>The pictures show one cause. The <b>steady slope</b> (red, the slope averaged over the tides) is a '
                'staircase that changes at each MSQ station and each guess, because mean levels and LATs are joined by '
                'straight lines. Where the tide\'s swing (blue) hardly reaches past zero, the slope seldom turns; where '
-               'the staircase steps, the turn jumps. A smooth mean surface should clear most of these.</p>'
+               'the staircase steps, the turn jumps.</p>'
+               f'<p class="trial">{E(R["R3"]["why"])}</p>'
                f'<figure>{pic_r3(models, surf, res)}</figure>' + breaks_table(cfg, "R3", res)))
     sec.append(rule_section(cfg, "R4", '<p>High water and low water should both arrive later the further up the '
                'river. The model\'s own delays after the Bar; a shaded band is where one falls going upstream.</p>'

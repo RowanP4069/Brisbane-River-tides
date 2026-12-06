@@ -201,3 +201,13 @@ steps, the moment of turning jumps (steps back).
   G-msl-moggill rise (a steady 1.7 cm per km; 20 tides), and at km 32 to 35.5 (2 tides).
 - *The fix:* a smooth mean surface (item 39c) should clear most of these together with
   the R1, R5 and R7 breaks.
+
+### 2026-12-06: R3 back to trial (item 39f)
+
+Tested the same day on smooth versions of the guesses (mean level, lags and ratios as
+smooth curves, no straight-line joins), the R3 check still found the turn stepping back
+over long smooth stretches (14 places on the reference cycle). In this model the slope
+can change sign earlier going upstream wherever the tide grows in size, so a turn of the
+slope is not a sound stand-in for slack water, which is about the current. R3 is listed
+on the page for a look but not judged. A sound check probably needs an estimate of the
+current (the continuity approach, set aside on 2026-11-07). The rule itself stands.
