@@ -73,6 +73,20 @@ Listed on <https://www.msq.qld.gov.au/tides/open-data>. All are CC BY 4.0 and in
 - **Pinkenba (Gateway Bridge) archived measured data:** 10-minute, yearly up to 2025, in the datastore. MSQ has no near-real-time feed for Pinkenba.
 - **Official predictions for Pinkenba and Port Office:** 10-minute series, also in the datastore. Port Office 2026 is resource `68b27a91-0163-4872-8433-d2765f6f670d`. These give us a free check of our own model at two places.
 
+### Gauges at the river mouth (MSQ station reports, 2026-12-09)
+
+From Brisbane City Council's Flood Information Officer (email of 2026-12-09) with MSQ's Tidal Station Details and Related Datum Details reports for 046046A, 102184 and 101183 (reports created 24 Mar 2026; copies kept privately, not in this repository). The first three sit together at the Whyte Island jetty (same position to a few metres); Seqwater's is furthest out. All are radar (non-contact), so water density doesn't affect them.
+
+| ID | Name | Operator | Sensor | Notes |
+|---|---|---|---|---|
+| 046046A | Brisbane Bar | MSQ | Vega Puls62 radar, DT80 logger | The standard port: predictions come from it; part of GLOSS. Our `msq_bar/` feed. |
+| 102184 | Whyte Island (Brisbane Bar) | Port of Brisbane | Vega WL61 radar | Auxiliary to 046046A, to confirm it works (MSQ standard for under-keel clearance). |
+| 101183 | Whyte Island | DETSI Coastal Impacts Unit | Vega 61 radar, Vaisala barometer | Installed 27 Feb 2018, LAT from 046046A's marks. Very likely the Coastal Data System site `whyteislandnx` (the council's email links 101183 to that dataset; not confirmed by DETSI), already archived in `cds/` (below). The CSV feed has no pressure column. |
+| 540495 | Moreton Bay at Whyte Island | Seqwater | OTT RLS radar | ALERT and cellular; furthest out. In BoM's bulletin IDQ60286 (m AHD), which `collect_gauges.py` already fetches, but not saved. |
+| 046047A | Gateway Bridge (Pinkenba) | MSQ | Vega Puls62 radar, Gill Windsonic wind | 10-minute history only (above); no live feed. |
+
+046046A's datums (Related Datum Details): **AHD 1.243 m above LAT** (listed 2009, and the same in 1994; a note of 20 Oct 2020 says PSM 82146 (RM8) is to be adopted for the AHD separation, not yet reflected, so this may change). Tidal planes, epoch 2010–2029: HAT 2.78, MHWS 2.22, MHWN 1.84, **MSL (Z00) 1.323**, MLWN 0.81, MLWS 0.42 m above LAT, matching `MSL_Bar` 1.32 and the planes in `stations.csv`. (102184's report lists Z00 as 0.323, apparently a typo: its other planes match.) Station history: bubbler on the West Inner Bar beacon until 1998, air acoustic at Whyte Island from 18 Mar 1998, Vega radar since mid-2005. The 2004 metadata says each reading is an average of 12 samples 15 s apart, clocks are kept within 2 minutes of AEST, and tide-pole checks agree within 0.05 m (standard deviation); whether that still holds for the current logger is not known (asked of MSQ with roadmap item 2). A clock error at the Bar would shift every measured lag by the same amount.
+
 ### Queensland Government storm tide monitoring (Coastal Data System)
 
 Checked 2026-11-09, after seeing the Pinkenba Wharf chart embedded on a third-party site.
@@ -139,7 +153,7 @@ Last 72 hours (5–8 Nov 2026): council gauge E1855 (AHD) compared with MSQ's of
 | Kholo Creek | 32752 | 12.489 | 11.545 | Datum, Class C | 0.944 |
 
 - Port Office agrees with the measured 1.22 m above, and Goodna with `compare_gauges.py`'s fits (about 1.06), so the method checks out.
-- The gauges page uses the Bar's figure (`BAR_LAT_BELOW_AHD` in `build_gauges.py`) to show the Bar in m AHD.
+- At the Bar the project uses **1.243**, MSQ's own published AHD for station 046046A (below), not the survey-mark 1.238 (adopted 2026-12-10, Rowan; 5 mm apart). The gauges page uses it (`BAR_LAT_BELOW_AHD` in `build_gauges.py`) to show the Bar in m AHD, and `stations.csv` (`lat_below_ahd_m`) for the Guesswork page's m AHD view.
 - Kholo Creek's 0.944 is a survey figure for the Guesswork page's G-datum: applied since 2026-11-29 (roadmap item 33, settling item 23; it was guessed at 1.10 before, and Colleges Crossing's gauge then suggested about 0.74).
 
 ## Browser access (for live pages)

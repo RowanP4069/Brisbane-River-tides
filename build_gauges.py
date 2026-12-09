@@ -106,13 +106,13 @@ def download_gauges():
     print("Wrote", GAUGES_CSV)
 
 
-# Brisbane Bar: MSQ's gauge reads metres above LAT. LAT there is 1.238 m below AHD, from
-# survey marks, not fitted: PSM 88814 (Whyte Island) is 4.622 m above LAT (MSQ tidal
-# planes 2026 and 2027) and 3.384 m AHD (Queensland survey control register, AHD
-# lineage "Datum", Class C; looked up 2026-11-23). The same check at Port Office (PSM
-# 130588: 6.518 above LAT, 5.289 AHD, so 1.229) matches the 1.22 m measured there from
-# the council's gauge (docs/data-sources.md).
-BAR_LAT_BELOW_AHD = 1.238
+# Brisbane Bar: MSQ's gauge reads metres above LAT. LAT there is 1.243 m below AHD, MSQ's
+# own figure for station 046046A (Tidal Station Related Datum Details, report of 24 Mar
+# 2026: AHD 1.2430 above LAT; adopted 2026-12-10, Rowan). It was 1.238 before, from
+# survey marks: PSM 88814 (Whyte Island) is 4.622 m above LAT (MSQ tidal planes) and
+# 3.384 m AHD (Queensland survey control register, Class C; looked up 2026-11-23); the
+# two differ by 5 mm (docs/data-sources.md).
+BAR_LAT_BELOW_AHD = 1.243
 
 # Goodna's gauge zero in m AHD, ESTIMATED (2026-11-23): BoM publishes none for 540670.
 # Two estimates agree:

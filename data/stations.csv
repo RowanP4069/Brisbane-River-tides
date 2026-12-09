@@ -1,5 +1,5 @@
 name,lat,lon,river,chainage_km,lag_min,lag_hw_min,lag_lw_min,ratio,ratio_spring,ratio_neap,msl_m,lat_below_ahd_m,range_m,note
-Brisbane Bar,-27.4016,153.1574,brisbane,0.0,0.0,0,0,1.0,1.0,1.0,1.32,1.238,1.80,Published ratio.
+Brisbane Bar,-27.4016,153.1574,brisbane,0.0,0.0,0,0,1.0,1.0,1.0,1.32,1.243,1.80,Published ratio.
 Boat Passage,-27.4,153.1667,brisbane,0.0,0.0,0,0,1.0,1.0,1.0,1.32,,1.80,Published ratio.
 Pinkenba,-27.4333,153.1167,brisbane,5.5,13.5,11,16,1.04,1.04,1.04,1.32,1.233,1.87,Published ratio.
 Cairncross Dock,-27.45,153.0833,brisbane,9.3,21.0,18,24,1.06,1.06,1.06,1.39,,1.91,Published ratio.
