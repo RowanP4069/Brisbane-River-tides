@@ -2,14 +2,14 @@
  "version": 1,
  "collector": "local_timer",
  "job": "collect-bom",
- "run_time": "2026-12-11 19:17",
+ "run_time": "2026-12-11 19:32",
  "sources": [
   {
    "source": "bom",
    "fetched": 32,
-   "new_or_changed": 10,
+   "new_or_changed": 11,
    "result": "ok",
-   "newest_reading": "2026-12-11 18:59"
+   "newest_reading": "2026-12-11 19:13"
   },
   {
    "source": "bom_filled",
