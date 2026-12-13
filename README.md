@@ -38,6 +38,7 @@ All the pages share a link bar at the top, in this order. The site is rebuilt ev
 | Predictions | [index](https://rowanp4069.github.io/Brisbane-River-tides/) | The predicted tide along the river: 3D map and profile, any day in 2026 and 2027 |
 | Measurements | [gauges.html](https://rowanp4069.github.io/Brisbane-River-tides/gauges.html) | Measured river levels from the last 24 to 72 hours |
 | Guesses | [guesswork.html](https://rowanp4069.github.io/Brisbane-River-tides/guesswork.html) | A sandbox: the model with named guesses from the Bar to the old weir ruin, carried on above Kholo Creek where MSQ's figures stop |
+| Trip planner | [trip.html](https://rowanp4069.github.io/Brisbane-River-tides/trip.html) | Kayak trips, one way: when to launch so the tide carries you from one place to another, on MSQ's predictions or (trip-guesses.html) on the guesses |
 | Comparisons | [compare.html](https://rowanp4069.github.io/Brisbane-River-tides/compare.html) | Any two of the saved readings, the predictions and the guesses compared, for a period you choose |
 | Sanity check | [sanity.html](https://rowanp4069.github.io/Brisbane-River-tides/sanity.html) | Whether the predictions and the guesses obey the physical rules in [docs/rules.md](docs/rules.md), with the breaks labelled known or new |
 | Interpretation | [interpretation.html](https://rowanp4069.github.io/Brisbane-River-tides/interpretation.html) | What the differences tell us: dated findings in plain language, each with a picture, their figures worked out again every night |
@@ -165,6 +166,7 @@ You only need this to make pages for other dates or settings, or to work on the 
 |---|---|---|
 | Height predictions | `river_tides.py` | `output/index.html` |
 | Guesses | `river_tides.py --sandbox` | `output/guesswork.html` |
+| Trip planner | `river_tides.py --trip` (`--trip --sandbox` for the guesses) | `output/trip.html`, `output/trip-guesses.html` |
 | Gauges | `build_gauges.py` | `output/gauges.html` |
 | Comparisons | `compare_gauges.py` | `output/compare.html` |
 | Sanity check | `build_sanity.py` (after `compare_gauges.py`) | `output/sanity.html` |

@@ -90,11 +90,47 @@
   #dtip { position:absolute; z-index:30; max-width:min(380px, 90vw); background:rgba(29,35,41,.95); color:#fff;
     padding:6px 8px; border-radius:4px; font-size:12px; line-height:1.35; }
   .deck-tooltip { font-size:12px !important; }
+  /* Kayak trip planner (trip.html, trip-guesses.html only). */
+  #tripPanel { padding:8px 16px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  #tripInputs { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:flex-end; }
+  #tripInputs label { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); }
+  #tripInputs span.row { display:flex; gap:4px; align-items:center; }
+  #tripInputs select, #tripInputs input, #tripInputs button { font:inherit; }
+  #tripInputs select { max-width:22em; }
+  #tripInputs input[type=number] { width:5.5em; }
+  #tripModel { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); }
+  #tripModel span.row { display:flex; gap:8px; align-items:center; font-size:14px; }
+  .tripSwitch { position:relative; display:inline-grid; grid-template-columns:1fr 1fr; margin-top:2px;
+    border-radius:999px; background:#e3e8ed; border:1px solid #c9d1d8; text-decoration:none; font-size:13px; }
+  .tripSwitch::before { content:""; position:absolute; top:2px; bottom:2px; left:2px; width:calc(50% - 2px);
+    border-radius:999px; background:var(--accent); transition:transform .18s ease; }
+  .tripSwitch.on::before { transform:translateX(100%); }
+  .tripSwitch span { position:relative; padding:4px 14px; text-align:center; color:var(--muted); transition:color .18s; white-space:nowrap; }
+  .tripSwitch:not(.on) span:first-child, .tripSwitch.on span:last-child { color:#fff; font-weight:600; }
+  .tripSwitch:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #tripInfInfo { cursor:help; text-decoration:underline dotted; }
+  #tripResult { margin-top:8px; }
+  .tripSum { margin:0 0 4px; font-size:12px; color:var(--muted); }
+  .tripMsg { margin:4px 0; font-size:13px; color:#8a4b00; }
+  .tripTable { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .tripTable th { text-align:left; font-weight:500; font-size:12px; color:var(--muted); padding:2px 12px 2px 0; }
+  .tripTable td { padding:4px 12px 4px 0; border-top:1px solid var(--line); }
+  .tripTable td.tripNo { color:var(--muted); }
+  .tripTable button { font:inherit; }
+  .tripTable tr.tripActive td { background:#f3ecf5; }
+  #tripScroll { overflow-y:auto; display:inline-block; max-width:100%; }
+  .tripTable thead th { position:sticky; top:0; background:var(--panel); z-index:1; }
+  #controls [hidden], #markRow [hidden] { display:none !important; }
+  #tripNotes { max-width:min(720px, 92vw); border:1px solid var(--line); border-radius:6px; padding:12px 18px; font-size:13px; }
+  #tripNotes h2 { font-size:15px; margin:0 0 8px; }
+  #tripNotes p { margin:0 0 8px; }
+  #tripNotes #sandboxBanner { width:auto; }
+  #tripNotesBtn { font:inherit; margin:4px 0 6px; }
 </style>
 </head>
 <body>
 <header>
-  <nav class="pages"><a href="index.html" aria-current="page">Predictions</a><a href="gauges.html">Measurements</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="compare.html">Comparisons</a><a href="sanity.html">Sanity check</a><a href="interpretation.html">Interpretation</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="status.html">Data status</a><a href="https://github.com/RowanP4069/Brisbane-River-tides" title="The project's code and data on GitHub">GitHub</a></nav>
+  <nav class="pages"><a href="index.html" aria-current="page">Predictions</a><a href="gauges.html">Measurements</a><a href="guesswork.html" title="Guesswork: Brisbane Bar to the weir ruin (sandbox)">Guesses</a><a href="trip.html" title="Kayak trip planner: when the tide carries you, one way">Trip planner</a><a href="compare.html">Comparisons</a><a href="sanity.html">Sanity check</a><a href="interpretation.html">Interpretation</a><a href="report.html">Report the flow</a><a href="results.html">Report the flow (results)</a><a href="status.html">Data status</a><a href="https://github.com/RowanP4069/Brisbane-River-tides" title="The project's code and data on GitHub">GitHub</a></nav>
   <p id="sandboxBanner" hidden>Sandbox. Guesses, not predictions. Above Kholo Creek every height here comes
     from a named, dated guess (listed at the bottom of the page), not from published tide figures. Lower down, where
     the bars are pale and hatched, the height ratios and lags are our own, measured at the
@@ -104,6 +140,28 @@
   <span class="sub" id="subtitle"></span>
 </header>
 
+<!-- Kayak trip planner (roadmap item 10): shown only on the pages built with --trip. -->
+<section id="tripPanel" hidden>
+  <div id="tripInputs">
+    <label>From<span class="row"><select id="tripFrom"></select><input id="tripFromKm" type="number" min="0" step="0.1" aria-label="Start, km from the Bar">km</span></label>
+    <label>To<span class="row"><select id="tripTo"></select><input id="tripToKm" type="number" min="0" step="0.1" aria-label="End, km from the Bar">km</span></label>
+    <label>Day<span class="row">
+      <select id="tripDays"><option value="date">A date</option><option value="any">Any day</option>
+        <option value="1">Mondays</option><option value="2">Tuesdays</option><option value="3">Wednesdays</option>
+        <option value="4">Thursdays</option><option value="5">Fridays</option><option value="6" selected>Saturdays</option>
+        <option value="0">Sundays</option><option value="weekend">Weekends</option></select>
+      <input id="tripDate" type="date" aria-label="Date">
+      <select id="tripWeeks" aria-label="How far ahead"><option value="4">next 4 weeks</option><option value="8">next 8 weeks</option></select></span></label>
+    <label>Launch around<select id="tripAt"><option value="dawn">Dawn</option><option value="early" selected>Early AM</option>
+      <option value="noon">Noon</option><option value="late">Late PM</option><option value="dusk">Dusk</option></select></label>
+    <label>Paddling speed<span class="row"><input id="tripSpeed" type="number" min="1" max="20" step="0.5" value="7">km/h</span></label>
+    <label><span>Tidal influence (<span id="tripInfInfo">a guess</span>)</span><select id="tripInf"></select></label>
+    <div id="tripModel">Heights from<a id="tripOther" class="tripSwitch" href="trip-guesses.html" role="switch" aria-checked="false"
+      title="Switch between MSQ's published predictions and our guesses"><span>MSQ predictions</span><span>Our guesses</span></a></div>
+  </div>
+  <div id="tripResult"></div>
+  <p id="tripCaution">Predicted astronomical tide only. With or against you comes from the level rising or falling (near slack counts as usable), not a measured current; the tidal influence is a named, dated guess. Rain, dam releases and wind are left out. Not for navigation.</p>
+</section>
 <div id="map"></div>
 
 <div id="controls">
@@ -515,7 +573,7 @@ const $ = id => document.getElementById(id);
 // mark: index of the marked model point, or null; markPlace: index into PLACES when the
 // mark came from the Place list (or a link to that place's km), else null.
 const state = { frame: 0, colour: "dir", base: "lat", exag: +$("exag").value, playing: false,
-                day: 0, hours: 48, mark: null, markPlace: null };
+                day: 0, hours: 48, mark: null, markPlace: null, kayak: false };
 state.path = 0;                     // the profile's path: an index into DATA.rivers
 const slider = $("slider");
 
@@ -664,6 +722,8 @@ function layoutCallouts() {
   if (atStation) for (const el of [atStation.line, atStation.dot, atStation.label]) el.style.display = "none";
   const items = callouts.filter(c => c !== atStation).map(measure).sort((a, b) => a.x - b.x);
   for (const el of [markCallout.line, markCallout.dot, markCallout.label]) el.style.display = hasMark ? "" : "none";
+  // Trip pages: the paddler icon (tripIconPos) stands in for the mark's dot.
+  if (DATA.trip) markCallout.dot.style.display = "none";
   if (hasMark) {
     const p = state.mark, pl = state.markPlace != null ? PLACES[state.markPlace] : null;
     const name = pl ? pl.name : atStation ? atStation.s.name : `km ${fmtKm(P.chainage_km[p])}`;
@@ -705,11 +765,20 @@ const BAR_RADIUS_M = 0.34 * SPACING_M;
 function layers() {
   const base = BASES[state.base], f = state.frame;
   // The marked place: a ring on the ground around its bar (drawn first, under the bars).
-  const mark = state.mark == null ? [] : [new deck.ScatterplotLayer({
+  const mark = state.mark == null || DATA.trip ? [] : [new deck.ScatterplotLayer({
     id: "mark", data: [state.mark], getPosition: i => [P.lon[i], P.lat[i]],
     radiusUnits: "meters", getRadius: 2 * BAR_RADIUS_M, radiusMinPixels: 9,
     stroked: true, filled: true, getFillColor: [...MARK_RGB, 50], getLineColor: [...MARK_RGB, 255],
     lineWidthUnits: "pixels", getLineWidth: 3,
+  })];
+  // Trip pages: the kayak's bar turns purple, and the paddler icon rides on its top.
+  const kayakAt = state.kayak && state.mark != null ? state.mark : null;
+  const top = i => (base.f(f, i) - base.floor) * state.exag;
+  const paddler = kayakAt == null ? [] : [new deck.IconLayer({
+    id: "paddler", data: [kayakAt], getPosition: i => [P.lon[i], P.lat[i], top(i)],
+    getIcon: () => { const sd = paddleSide(); return { url: paddlerUrl(sd), id: "paddler" + sd, width: 96, height: 96, anchorY: 80 }; },
+    getSize: 40, sizeUnits: "pixels", billboard: true,
+    updateTriggers: { getPosition: [f, state.base, state.exag, state.day, state.hours], getIcon: [f] },
   })];
   return [
     ...mark,
@@ -717,16 +786,17 @@ function layers() {
       // diskResolution 12: each column is a 12-sided prism (round enough, cheap to draw).
       id: "bars", data: idx, diskResolution: 12, radius: BAR_RADIUS_M, extruded: true, pickable: true,
       getPosition: i => [P.lon[i], P.lat[i]],
-      getElevation: i => (base.f(f, i) - base.floor) * state.exag,
-      getFillColor: i => barColour(f, i),
+      getElevation: i => top(i),
+      getFillColor: i => i === kayakAt ? MARK_RGB : barColour(f, i),
       // deck.gl only re-runs an accessor when a value in its trigger list changes, so
       // each list names everything that accessor depends on.
       // A new day or window length changes the heights at the same frame number, so
       // state.day and state.hours are in both lists.
       updateTriggers: { getElevation: [f, state.base, state.exag, state.day, state.hours],
-                        getFillColor: [f, state.colour, state.day, state.hours] },
+                        getFillColor: [f, state.colour, state.day, state.hours, kayakAt] },
       transitions: { getElevation: 120 },     // ms; smooths the height between frames
     }),
+    ...paddler,
   ];
 }
 // interleaved: false = deck.gl draws the bars on its own canvas above the map.
@@ -904,10 +974,14 @@ function drawProfile() {
   // Marked place: a vertical line, with a handle (a small triangle) in the top margin.
   if (state.mark != null && PT.includes(state.mark)) {
     const x = X(PX[state.mark]);
-    ctx.strokeStyle = MARK_CSS; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, Ht - PAD.b); ctx.stroke();
-    ctx.fillStyle = MARK_CSS; ctx.beginPath();
-    ctx.moveTo(x - 6, 1); ctx.lineTo(x + 6, 1); ctx.lineTo(x, PAD.t); ctx.closePath(); ctx.fill();
+    // Trip pages: no line; the paddler sits on the water (the level line) at the kayak's place.
+    if (DATA.trip) drawPaddler(ctx, x, Y(base.f(f, state.mark)) - 26, 1.4, state.kayak ? paddleSide() : 0);
+    else {
+      ctx.strokeStyle = MARK_CSS; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, Ht - PAD.b); ctx.stroke();
+      ctx.fillStyle = MARK_CSS; ctx.beginPath();
+      ctx.moveTo(x - 6, 1); ctx.lineTo(x + 6, 1); ctx.lineTo(x, PAD.t); ctx.closePath(); ctx.fill();
+    }
   }
 
   // x axis: km ticks every 10 km above the station names
@@ -1174,10 +1248,12 @@ function update() {
   const t = frameMs();
   $("back1h").disabled = t - HOUR_MS < FIRST_DAY + TOD_MS;
   $("fwd1h").disabled = t + HOUR_MS > lastDay(state.hours) + TOD_MS + (NF - 1) * STEP_MS;
+  tripFrame();                        // trip pages only: the kayak is the marked point
   $("markInfo").innerHTML = markText();
   renderObsList();
   if (overlay) overlay.setProps({ layers: layers() });
   drawProfile();
+  tripOverlay();
 }
 slider.addEventListener("input", () => { state.frame = +slider.value; update(); });
 $("colour").addEventListener("change", e => { state.colour = e.target.value; renderLegend(); update(); });
@@ -1213,12 +1289,14 @@ function nearestPoint(km, river = 0) {
 }
 const markKm = () => state.markPlace != null ? PLACES[state.markPlace].km : P.chainage_km[state.mark];
 function writeHash() {
+  if (TRIP) { tripWriteHash(); return; }   // trip pages keep the trip in the address
   // A place on a branch carries the river's id (#YYYY-MM-DD/bremer/km3.1, item 6).
   const r = state.mark != null ? P.river[state.mark] : 0;
   const h = "#" + dayText(state.day) + (state.mark != null ? (r ? "/" + RIVERS[r].id : "") + "/km" + fmtKm(markKm()) : "");
   if (location.hash !== h) history.replaceState(null, "", h);
 }
 function setMark(p, placeIdx = null) {
+  if (TRIP) { trip.kayak = null; state.kayak = false; }   // a mark of the viewer's own replaces the kayak
   // A place off the profile's path switches the profile to that place's river.
   if (p != null && !PATHS[state.path].includes(p)) setPath(P.river[p], false);
   state.mark = p; state.markPlace = p == null ? null : placeIdx;
@@ -1352,7 +1430,12 @@ let timer = null;
 function setPlaying(on) {
   state.playing = on; $("play").textContent = on ? "❚❚ Pause" : "▶ Play";
   clearInterval(timer);
-  if (on) timer = setInterval(() => { state.frame = (state.frame + 1) % NF; update(); }, 1000 / +$("speed").value);
+  // Trip pages: play once through and stop on the last frame; Play again starts over.
+  if (on && DATA.trip && state.frame >= NF - 1) { state.frame = 0; update(); }
+  if (on) timer = setInterval(() => {
+    if (DATA.trip && state.frame >= NF - 1) { setPlaying(false); return; }
+    state.frame = (state.frame + 1) % NF; update();
+  }, 1000 / +$("speed").value);
 }
 $("play").addEventListener("click", () => setPlaying(!state.playing));
 $("speed").addEventListener("change", () => { if (state.playing) setPlaying(true); });
@@ -1369,11 +1452,415 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") { state.frame = Math.min(NF - 1, state.frame + 1); update(); }
   if (e.key === "ArrowLeft") { state.frame = Math.max(0, state.frame - 1); update(); }
 });
-window.addEventListener("resize", () => { sizeCanvas(); drawProfile(); });
+window.addEventListener("resize", () => { sizeCanvas(); drawProfile(); if (DATA.trip) tripOverlay(); });
 
-if (SB) { renderGuessList(); if (SB.deltas) renderDeltaTable(); }
+// ---- Kayak trip planner (roadmap item 10; trip.html and trip-guesses.html only) -------
+// river_tides.py --trip adds DATA.trip. One-way trips on the Brisbane: for each launch
+// time (every 5 min) a kayak is followed up or down the river in 2-min steps. With the
+// level going its way (rising upstream, falling downstream) it moves at paddling speed
+// plus the tidal influence (a guess, data/trip_guesses.csv); near slack (grey) at paddling
+// speed alone; the first step with the level going the other way ends the trip there. On
+// the guesses page a run held up by its crest (running fresh) counts as flowing downstream. The
+// suitable launch window is the run of launch times that reach the end. Usually only the
+// start and the end decide it (the slack travels upstream faster than any kayak), but the
+// whole track is checked, so the reach where MSQ's low-water lags run backwards
+// (LAG_REVERSED) is covered too. Direction uses the page's own rate and SLACK_M_PER_H.
+const TRIP = DATA.trip || null;
+const trip = { kayak: null, from: NaN, to: NaN, cache: new Map() };
+const TRIP_LAUNCH_STEP_MS = 5 * MIN_MS, TRIP_DT_MS = 2 * MIN_MS, TRIP_HOURS = 48;
+const TRIP_BUCKETS = [
+  { id: "dawn", label: "at dawn" }, { id: "early", label: "in the early morning" }, { id: "noon", label: "around noon" },
+  { id: "late", label: "in the late afternoon" }, { id: "dusk", label: "at dusk" },
+];
+const hhmm = ms => msIso(ms).slice(11, 16);
+const dayLabel = day => new Date(msIso(day) + ":00").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
+
+// Sunrise and sunset (naive AEST ms) for a day, by the standard sunrise equation (about
+// a minute's accuracy, plenty for choosing dawn or dusk).
+function sunTimes(day) {
+  const rad = Math.PI / 180, lat = TRIP.sun_lat * rad, lon = TRIP.sun_lon;
+  const jd = (day - 10 * 3600000 + 12 * 3600000) / DAY_MS + 2440587.5;   // local noon
+  const n = Math.round(jd - 2451545.0 + 0.0008), js = n - lon / 360;
+  const m = (357.5291 + 0.98560028 * js) % 360;
+  const c = 1.9148 * Math.sin(m * rad) + 0.02 * Math.sin(2 * m * rad) + 0.0003 * Math.sin(3 * m * rad);
+  const lam = (m + c + 180 + 102.9372) % 360;
+  const jt = 2451545.0 + js + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * lam * rad);
+  const sd = Math.sin(lam * rad) * Math.sin(23.4397 * rad), cd = Math.cos(Math.asin(sd));
+  const w0 = Math.acos((Math.sin(-0.833 * rad) - Math.sin(lat) * sd) / (Math.cos(lat) * cd)) / rad;
+  const toMs = j => (j - 2440587.5) * DAY_MS + 10 * 3600000;
+  return { rise: toMs(jt - w0 / 360), set: toMs(jt + w0 / 360) };
+}
+function bucketRange(id, day) {
+  const s = sunTimes(day), h = HOUR_MS;
+  return { dawn: [s.rise - h, s.rise + h], early: [s.rise + h, day + 10 * h], noon: [day + 10 * h, day + 14 * h],
+           late: [day + 14 * h, s.set - h], dusk: [s.set - h, s.set + h] }[id];
+}
+
+// Direction of the level (+1 rising, -1 falling, 0 near slack) on the Brisbane between two
+// km, every STEP_MIN for TRIP_HOURS from t0: the page's model and rate (setWindow).
+function tripSeries(t0, kmA, kmB) {
+  const key = `${t0}/${kmA}/${kmB}`;
+  if (trip.cache.has(key)) return trip.cache.get(key);
+  const lo = Math.min(kmA, kmB) - 0.6, hi = Math.max(kmA, kmB) + 0.6;
+  const pts = [];
+  for (let p = 0; p < NP; p++) if (P.river[p] === 0 && P.chainage_km[p] >= lo && P.chainage_km[p] <= hi) pts.push(p);
+  const nf = Math.floor(TRIP_HOURS * 60 / STEP_MIN + 1e-9) + 1;
+  const h = [];
+  for (let f = 0; f < nf; f++) {
+    const t = t0 + f * STEP_MS;
+    h.push(pts.map(p => {
+      const tb = barTime(t, M.lag_hw_min[p], M.lag_lw_min[p]);
+      return M.msl_m[p] + ratioAt(M.ratio_spring[p], M.ratio_neap[p], tb) * barAnomaly(tb);
+    }));
+  }
+  // Guesses page: where a guessed run crest holds the water up, the run is running fresh,
+  // so the water there goes downstream (-1), whatever the held level does.
+  const held = h.map(row => row.map((v, j) => v < FLOOR[pts[j]]));
+  for (const row of h) row.forEach((v, j) => { row[j] = Math.max(v, FLOOR[pts[j]]); });
+  const dir = h.map((row, f) => row.map((_, j) => {
+    if (held[f][j]) return -1;
+    const a = Math.max(0, f - 1), b = Math.min(nf - 1, f + 1);
+    const r = (h[b][j] - h[a][j]) / ((b - a) * dtHours);
+    return r > SLACK_M_PER_H ? 1 : r < -SLACK_M_PER_H ? -1 : r === r ? 0 : NaN;
+  }));
+  const s = { t0, nf, km: pts.map(p => P.chainage_km[p]), dir };
+  if (trip.cache.size > 80) trip.cache.clear();
+  trip.cache.set(key, s);
+  return s;
+}
+function dirAt(s, t, x) {
+  const f = Math.round((t - s.t0) / STEP_MS);
+  if (f < 0 || f >= s.nf) return NaN;
+  let j = 0, best = Infinity;
+  for (let i = 0; i < s.km.length; i++) { const d = Math.abs(s.km[i] - x); if (d < best) { best = d; j = i; } }
+  return s.dir[f][j];
+}
+// Follow a kayak launched at L from km a to km b. ok: it arrived (at arrive); else the
+// level turned against it at (t, x), or the data ran out (gap).
+function tripSim(s, L, a, b, v, inf) {
+  const sg = Math.sign(b - a), dtH = TRIP_DT_MS / HOUR_MS, traj = [[L, a]];
+  let x = a, t = L;
+  for (let k = 0; k < 24 * 30; k++) {
+    const d = dirAt(s, t, x);
+    if (d !== d) return { ok: false, gap: true, t, x, traj };
+    if (d === -sg) return { ok: false, t, x, traj };
+    const nx = x + sg * (v + (d === sg ? inf : 0)) * dtH;
+    if ((nx - b) * sg >= 0) {
+      const arrive = t + TRIP_DT_MS * (b - x) / (nx - x);
+      traj.push([arrive, b]);
+      return { ok: true, arrive, traj };
+    }
+    x = nx; t += TRIP_DT_MS; traj.push([t, x]);
+  }
+  return { ok: false, gap: true, t, x, traj };
+}
+// One day: the suitable launch windows, and the answer for the launch choice.
+function tripDay(day, a, b, v, inf, bucket) {
+  const s = tripSeries(day, a, b), sg = Math.sign(b - a);
+  const sims = [];
+  // Launches from now on only (today's earlier ones have gone).
+  const now = Math.ceil(brisbaneNowMs() / TRIP_LAUNCH_STEP_MS) * TRIP_LAUNCH_STEP_MS;
+  for (let L = Math.max(day, now); L < day + DAY_MS; L += TRIP_LAUNCH_STEP_MS) sims.push([L, tripSim(s, L, a, b, v, inf)]);
+  const wins = [];
+  for (const [L, r] of sims) {
+    if (!r.ok) continue;
+    const w = wins[wins.length - 1];
+    if (w && L - w.b === TRIP_LAUNCH_STEP_MS) w.b = L; else wins.push({ a: L, b: L });
+  }
+  const [qa, qb] = bucketRange(bucket, day);
+  let pick = null, best = -1;
+  for (const w of wins) {
+    const ov = Math.min(w.b, qb) - Math.max(w.a, qa);
+    if (ov >= 0 && ov > best) { best = ov; pick = w; }
+  }
+  if (pick) {
+    const mid = (Math.max(pick.a, qa) + Math.min(pick.b, qb)) / 2;
+    const L = pick.a + Math.round((mid - pick.a) / TRIP_LAUNCH_STEP_MS) * TRIP_LAUNCH_STEP_MS;
+    const r = tripSim(s, L, a, b, v, inf);
+    let turn = null;
+    for (let t = Math.ceil((r.arrive - s.t0) / STEP_MS) * STEP_MS + s.t0; t < s.t0 + (s.nf - 1) * STEP_MS; t += STEP_MS) {
+      if (dirAt(s, t, b) === -sg) { turn = t; break; }
+    }
+    return { day, win: pick, launch: L, sim: r, turn };
+  }
+  // No window near the chosen time. If none all day, the launch that gets furthest.
+  if (wins.length) return { day, elsewhere: true };
+  let far = null;
+  for (const [L, r] of sims) if (!r.gap && (!far || sg * (r.x - a) > sg * (far.r.x - a))) far = { L, r };
+  return { day, none: true, far };
+}
+
+// ---- Trip panel: inputs, the address, results -----------------------------------------
+const TRIP_KM_MAX = TRIP ? riverMaxKm(0) : 0;
+const TRIP_PLACES = PLACES.filter(pl => pl.river === 0 && pl.km <= TRIP_KM_MAX + 0.25);
+function placeName(km) {
+  let best = null;
+  for (const pl of TRIP_PLACES) if (Math.abs(pl.km - km) < 0.3 && (!best || Math.abs(pl.km - km) < Math.abs(best.km - km))) best = pl;
+  return best ? best.name : `km ${km.toFixed(1)}`;
+}
+function tripInputs() {
+  return { a: +$("tripFromKm").value, b: +$("tripToKm").value, mode: $("tripDays").value,
+           date: $("tripDate").value, weeks: +$("tripWeeks").value, at: $("tripAt").value,
+           v: +$("tripSpeed").value, inf: TRIP.presets.find(pr => pr.id === $("tripInf").value) };
+}
+function tripWriteHash() {
+  const q = tripInputs();
+  const h = "#" + new URLSearchParams({ from: q.a, to: q.b, days: q.mode, date: q.date, weeks: q.weeks,
+                                         at: q.at, speed: q.v, tide: $("tripInf").value }).toString();
+  if (location.hash !== h) history.replaceState(null, "", h);
+  $("tripOther").href = TRIP.other_page + h;
+}
+function tripDays(q) {
+  const first = Math.max(FIRST_DAY, brisbaneToday()), last = lastDay(TRIP_HOURS);
+  if (q.mode === "date") { const d = dayFromText(q.date); return d >= FIRST_DAY && d <= last ? [d] : []; }
+  const out = [];
+  for (let d = first; d <= last && d < first + q.weeks * 7 * DAY_MS; d += DAY_MS) {
+    const wd = new Date(d).getUTCDay();
+    if (q.mode === "any" || (q.mode === "weekend" && (wd === 0 || wd === 6)) || q.mode === String(wd)) out.push(d);
+  }
+  return out;
+}
+let tripRows = [];
+function tripRun() {
+  tripWriteHash();
+  const q = tripInputs(), out = $("tripResult");
+  if (!q.inf) q.inf = TRIP.presets.find(pr => pr.id === TRIP.default_preset);
+  trip.from = q.a; trip.to = q.b;
+  const bad = !(q.a >= 0 && q.a <= TRIP_KM_MAX + 0.25 && q.b >= 0 && q.b <= TRIP_KM_MAX + 0.25) ? (SB
+      ? `Start and end must be between km 0 and km ${fmtKm(TRIP_KM_MAX)}.`
+      : `MSQ publishes nothing above Kholo Creek (km ${fmtKm(TRIP_KM_MAX)}). Use our guesses for trips above it.`)
+    : Math.abs(q.a - q.b) < 0.5 ? "Start and end are the same place."
+    : !(q.v >= 1 && q.v <= 20) ? "Paddling speed must be 1 to 20 km/h." : "";
+  if (bad) { out.innerHTML = `<p class="tripMsg">${esc(bad)}</p>`; tripRows = []; update(); return; }
+  const days = tripDays(q);
+  if (!days.length) { out.innerHTML = `<p class="tripMsg">No days to show: the tide data covers ${dayText(FIRST_DAY)} to ${dayText(lastDay(TRIP_HOURS))}.</p>`; update(); return; }
+  const sg = Math.sign(q.b - q.a), dist = Math.abs(q.b - q.a);
+  tripRows = days.map(d => tripDay(d, q.a, q.b, q.v, q.inf.value, q.at));
+  const bl = TRIP_BUCKETS.find(x => x.id === q.at).label;
+  // Only days with a window are listed. With none in the whole range, one undated line;
+  // if no launch at any time of day gets there, it says how short the best one falls.
+  const shown = tripRows.filter(r => r.win);
+  const range = q.mode === "date" ? "on that day"
+    : `${q.mode === "any" ? "" : q.mode === "weekend" ? "on any weekend day " : `on any ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][+q.mode]} `}in the next ${q.weeks} weeks`;
+  let noneMsg = "";
+  if (!shown.length) {
+    noneMsg = `No suitable window found ${bl} ${range}.`;
+    if (tripRows.every(r => r.none)) {
+      const short = Math.min(...tripRows.map(r => r.far ? Math.abs(q.b - r.far.r.x) : Infinity));
+      if (isFinite(short)) noneMsg += ` At ${q.v} km/h it is too far for one tide at any time of day: the best launch still falls about ${short.toFixed(1)} km short.`;
+    }
+  }
+  const rows = shown.map(r => {
+    const i = tripRows.indexOf(r), d = `<td>${dayLabel(r.day)}</td>`;
+    const after = r.turn != null ? `${esc(placeName(q.b))} ${hhmm(r.turn)}, ${Math.round((r.turn - r.sim.arrive) / MIN_MS)} min after you arrive` : "not within the next day";
+    return `<tr data-row="${i}">${d}<td><b>${hhmm(r.win.a)} to ${hhmm(r.win.b)}</b></td><td>${hhmm(r.launch)} → ${hhmm(r.sim.arrive)}</td>`
+      + `<td>${after}</td><td><button type="button" data-row="${i}">Show</button></td></tr>`;
+  });
+  const lagRev = !SB && Math.min(q.a, q.b) < LAG_REVERSED[1] && Math.max(q.a, q.b) > LAG_REVERSED[0];
+  out.innerHTML = `<p class="tripSum">${sg > 0 ? "Upstream" : "Downstream"}, ${dist.toFixed(1)} km, ${esc(placeName(q.a))} → ${esc(placeName(q.b))}`
+    + ` · ${q.v} km/h paddling + ${q.inf.value} km/h tidal influence when the flow is with you`
+    + ` · ${SB ? "our guesses" : "MSQ predictions"}</p>`
+    + (rows.length ? `<div id="tripScroll"><table class="tripTable"><thead><tr><th></th><th>Suitable launch window</th><th>Launch → arrive</th>`
+      + `<th>Flow turns against you at the end</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : "")
+    + (noneMsg ? `<p class="tripMsg">${esc(noneMsg)}</p>` : "")
+    + "";
+  $("tripLagNote").hidden = !lagRev;
+  // At most three rows in view; the rest scroll under the fixed heading.
+  const box = $("tripScroll");
+  if (box) {
+    const trs = box.querySelectorAll("tbody tr");
+    let h = box.querySelector("thead").offsetHeight;
+    for (let k = 0; k < Math.min(3, trs.length); k++) h += trs[k].offsetHeight;
+    box.style.maxHeight = trs.length > 3 ? h + 1 + "px" : "";
+  }
+  const first = shown.find(r => r.win);
+  if (first) tripShow(first, false);
+  else { trip.kayak = null; state.kayak = false; tripFit(); update(); }
+}
+// Play one row's trip: frames from the launch to the end of the slack at the end point
+// (the flow turning against you there), or an hour after arriving if it doesn't turn
+// within the data. Not set by the viewer: the day and window controls are hidden here.
+function tripShow(r, scroll = true) {
+  setPlaying(false);
+  trip.kayak = { traj: r.sim.traj, row: tripRows.indexOf(r) };
+  const end = r.turn != null ? r.turn : r.sim.arrive + HOUR_MS;
+  const hours = Math.ceil((end - r.launch) / STEP_MS) * STEP_MIN / 60;
+  state.day = r.launch - TOD_MS; state.hours = hours;   // frameMs() = launch + frame x step
+  setWindow(r.launch, hours);
+  state.frame = 0; slider.max = NF - 1;
+  renderSubtitle(); renderLegend();
+  for (const b of document.querySelectorAll("#tripResult tr")) b.classList.toggle("tripActive", b.dataset.row === String(trip.kayak.row));
+  tripFit();
+  update();
+  if (scroll) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+// Map view: the trip's stretch of river, keeping the page's tilt and bearing.
+function tripFit() {
+  if (!map || !(trip.from >= 0 && trip.to >= 0)) return;
+  if (!map.loaded()) { map.once("load", tripFit); return; }   // before then the view is lost
+  const lo = Math.min(trip.from, trip.to), hi = Math.max(trip.from, trip.to);
+  const pts = [];
+  for (let p = 0; p < NP; p++) if (P.river[p] === 0 && P.chainage_km[p] >= lo - 0.3 && P.chainage_km[p] <= hi + 0.3) pts.push([P.lon[p], P.lat[p]]);
+  if (!pts.length) return;
+  const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+  for (const q of pts) b.extend(q);
+  try {
+    const cam = map.cameraForBounds(b, { padding: 60, bearing: map.getBearing() });
+    if (cam) map.easeTo({ ...cam, zoom: cam.zoom + 0.4, bearing: map.getBearing(), pitch: map.getPitch(), duration: 800 });
+  } catch (err) { /* the map isn't ready: keep its view */ }
+}
+// The paddler icon (24 x 24, centred on x, top at y): kayak, paddler and paddle, purple.
+// Drawn on the profile (canvas) and on the map (the same shapes in SVG, PADDLER_SVG).
+function drawPaddler(c, x, y, k = 1, side = 0) {
+  c.save(); c.translate(x - 12 * k, y); c.scale(k, k);
+  c.fillStyle = MARK_CSS; c.strokeStyle = MARK_CSS; c.lineCap = "round";
+  c.beginPath(); c.moveTo(1, 15.5); c.bezierCurveTo(6, 19.5, 18, 19.5, 23, 15.5); c.closePath(); c.fill();
+  c.beginPath(); c.arc(12, 7.5, 2.2, 0, 2 * Math.PI); c.fill();
+  c.lineWidth = 2.2; c.beginPath(); c.moveTo(12, 10); c.lineTo(12, 15); c.stroke();
+  if (side) { c.translate(24, 0); c.scale(-1, 1); }      // the other stroke: paddle mirrored
+  c.lineWidth = 1.5; c.beginPath(); c.moveTo(5, 8); c.lineTo(19, 14); c.stroke();
+  c.lineWidth = 3.2; c.beginPath(); c.moveTo(3.8, 7.5); c.lineTo(6.3, 8.6); c.moveTo(17.7, 13.4); c.lineTo(20.2, 14.5); c.stroke();
+  c.restore();
+}
+// Which stroke the paddle shows: alternating frame by frame while the kayak is under
+// way, so playing the trip makes it paddle; still once it has arrived.
+function paddleSide() {
+  const k = trip.kayak;
+  return k && k.t != null && k.t < k.traj[k.traj.length - 1][0] ? state.frame % 2 : 0;
+}
+function paddlerUrl(side = 0) {
+  const tilt = side ? ' transform="translate(24 0) scale(-1 1)"' : "";
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96">
+  <g fill="${MARK_CSS}" stroke="${MARK_CSS}" stroke-linecap="round">
+  <path d="M1 15.5 C6 19.5 18 19.5 23 15.5 Z" stroke="#fff" stroke-width=".8"/><circle cx="12" cy="7.5" r="2.2" stroke="#fff" stroke-width=".6"/>
+  <line x1="12" y1="10" x2="12" y2="15" stroke-width="2.2"/><g${tilt}><line x1="5" y1="8" x2="19" y2="14" stroke-width="1.5"/>
+  <line x1="3.8" y1="7.5" x2="6.3" y2="8.6" stroke-width="3.2"/><line x1="17.7" y1="13.4" x2="20.2" y2="14.5" stroke-width="3.2"/></g></g></svg>`);
+}
+// Each redraw: the kayak becomes the marked point at the time shown (not through
+// setMark(), which is for the viewer's own marks and clears the kayak).
+function tripFrame() {
+  if (!TRIP || !trip.kayak) return;
+  const tr = trip.kayak.traj, t = frameMs();
+  let x = tr[0][1];
+  if (t >= tr[tr.length - 1][0]) x = tr[tr.length - 1][1];
+  else for (let k = 1; k < tr.length; k++) if (tr[k][0] >= t) {
+    const [t0, x0] = tr[k - 1], [t1, x1] = tr[k];
+    x = t <= t0 ? x0 : x0 + (x1 - x0) * (t - t0) / (t1 - t0); break;
+  }
+  trip.kayak.x = x; trip.kayak.t = t;
+  state.mark = nearestPoint(x, 0); state.markPlace = null; state.kayak = true;
+  placeSel.value = ""; $("markClear").hidden = false;
+  if (map) layoutCallouts();
+}
+// After the profile: the trip's reach shaded, and the kayak named in the readout.
+function tripOverlay() {
+  if (!TRIP || !(trip.from >= 0 && trip.to >= 0)) return;
+  const r = cv.getBoundingClientRect(), W = r.width, Ht = r.height;
+  const X = km => PAD.l + (1 - km / pathMax()) * (W - PAD.l - PAD.r);
+  const x0 = X(Math.max(trip.from, trip.to)), x1 = X(Math.min(trip.from, trip.to));
+  ctx.fillStyle = "rgba(118,42,131,.13)"; ctx.fillRect(x0, PAD.t, x1 - x0, Ht - PAD.t - PAD.b);
+  ctx.strokeStyle = "#762a83"; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  for (const x of [x0, x1]) { ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, Ht - PAD.b); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#762a83"; ctx.textAlign = "center";
+  ctx.fillText("trip", (x0 + x1) / 2, PAD.t + 22);
+  // Readout: where the kayak is, how far it has come and for how long.
+  if (trip.kayak && state.mark != null && trip.kayak.x != null) {
+    const k = trip.kayak, tr = k.traj, L = tr[0][0], A = tr[tr.length - 1][0];
+    const mins = Math.max(0, Math.round((k.t - L) / MIN_MS));
+    $("markInfo").innerHTML = `<b>Kayak · km ${fmtKm(P.chainage_km[state.mark])}</b>`
+      + ` · ${Math.abs(k.x - tr[0][1]).toFixed(1)} km from the start`
+      + ` · ${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")} min since launch${k.t > A ? " (arrived)" : ""}`;
+  }
+}
+
+if (TRIP) {
+  $("tripPanel").hidden = false;
+  $("title").textContent = "Kayak trip planner: when the tide carries you, one way" + (SB ? " (our guesses)" : "");
+  document.querySelector("nav.pages a[aria-current]")?.removeAttribute("aria-current");
+  document.querySelector('nav.pages a[href="trip.html"]').setAttribute("aria-current", "page");
+  if (SB) {
+    $("sandboxBanner").textContent = "Sandbox. Above Kholo Creek the times come from named, dated guesses, "
+      + "not published tide figures.";
+  }
+  $("pathBox").hidden = true; $("placeBox").hidden = true; $("subtitle").hidden = true;
+  $("obsList").style.display = "none";      // the Guesses page's observation list
+  $("profileKey").innerHTML = `<span>Chart key: as on the <a href="${SB ? "guesswork.html" : "index.html"}">${SB ? "Guesses" : "Predictions"} page</a>,
+    plus the trip (shaded) and the kayak (purple, on the water).</span><span id="keyWindow" hidden></span>`;
+  for (const id of ["day", "now", "back1h", "fwd1h"]) $(id).hidden = true;
+  $("speed").value = "2";                   // slow: a trip is a short window
+  PAD.t = 28;                               // room for the paddler icon above the profile
+  // Notes and cautions: every warning on the page, in one popup opened from the bottom.
+  // The data credits and the build stamp stay on the page.
+  const dlg = document.createElement("dialog"); dlg.id = "tripNotes";
+  dlg.innerHTML = `<h2>Notes and cautions</h2><div id="tripNotesBody"></div>
+    <p id="tripLagNote" hidden>Your trip passes km ${LAG_REVERSED[0]} to ${LAG_REVERSED[1]}, where MSQ's published low-water lags run backwards (low water appears to arrive earlier upstream). The whole track is checked step by step, so the window still holds there.</p>
+    <form method="dialog"><button>Close</button></form>`;
+  const body = dlg.querySelector("#tripNotesBody");
+  if (SB) body.append($("sandboxBanner"));
+  body.append($("tripCaution"));
+  const foot = document.querySelector("footer");
+  for (const el of [...foot.querySelectorAll("p")]) if (el.id !== "built" && !/^Data:/.test(el.textContent.trim())) body.append(el);
+  document.body.append(dlg);
+  const btn = Object.assign(document.createElement("button"), { type: "button", textContent: "Notes and cautions", id: "tripNotesBtn" });
+  btn.addEventListener("click", () => dlg.showModal());
+  foot.prepend(btn);
+  // The model switch: a two-position slider. Each side is its own page, so a click slides
+  // the knob across, then opens the other page with the same trip (tripWriteHash keeps the
+  // link's address up to date).
+  const sw = $("tripOther");
+  sw.classList.toggle("on", !!SB); sw.setAttribute("aria-checked", String(!!SB));
+  sw.addEventListener("click", e => {
+    e.preventDefault();
+    sw.classList.toggle("on"); sw.setAttribute("aria-checked", String(sw.classList.contains("on")));
+    setTimeout(() => { location.href = sw.href; }, 200);
+  });
+  // Place lists, as the page's Place list (Brisbane only), plus a km box each.
+  for (const id of ["tripFrom", "tripTo"]) {
+    const sel = $(id);
+    sel.append(new Option("Other (type the km)", ""));
+    for (const g of [...new Set(TRIP_PLACES.map(pl => pl.group))]) {
+      const og = document.createElement("optgroup"); og.label = g;
+      for (const pl of TRIP_PLACES) if (pl.group === g) og.append(new Option(`${pl.name} (km ${fmtKm(pl.km)})`, fmtKm(pl.km)));
+      sel.append(og);
+    }
+    const box = $(id + "Km");
+    box.max = fmtKm(TRIP_KM_MAX);
+    sel.addEventListener("change", () => { if (sel.value !== "") { box.value = sel.value; tripRun(); } });
+    box.addEventListener("change", () => {
+      sel.value = [...sel.options].some(o => o.value === fmtKm(+box.value)) ? fmtKm(+box.value) : ""; tripRun();
+    });
+  }
+  for (const pr of TRIP.presets) $("tripInf").append(new Option(`${pr.label} (${pr.value} km/h)`, pr.id));
+  $("tripInf").value = TRIP.default_preset;
+  $("tripInfInfo").title = TRIP.presets.map(pr => `${pr.label}, ${pr.value} km/h (${pr.id}, ${pr.dated}): ${pr.basis}`).join("\n\n");
+  $("tripDate").min = dayText(FIRST_DAY); $("tripDate").max = dayText(lastDay(TRIP_HOURS));
+  $("tripDate").value = dayText(Math.max(FIRST_DAY, brisbaneToday()));
+  // From the address, if it holds a trip (a link, or the switch between the two pages).
+  const q = new URLSearchParams(location.hash.slice(1));
+  const pickKm = (id, km) => { $(id + "Km").value = fmtKm(km); $(id).value = [...$(id).options].some(o => o.value === fmtKm(km)) ? fmtKm(km) : ""; };
+  const def = name => (TRIP_PLACES.find(pl => pl.name.includes(name)) || {}).km;
+  pickKm("tripFrom", q.has("from") ? +q.get("from") : def("Indooroopilly Canoe") ?? 39.6);
+  pickKm("tripTo", q.has("to") ? +q.get("to") : def("Moggill") ?? 68.6);
+  for (const [k, id] of [["days", "tripDays"], ["date", "tripDate"], ["weeks", "tripWeeks"], ["at", "tripAt"], ["speed", "tripSpeed"], ["tide", "tripInf"]]) {
+    if (q.has(k) && [...($(id).options || [])].every(o => o.value !== q.get(k)) && $(id).tagName === "SELECT") continue;
+    if (q.has(k)) $(id).value = q.get(k);
+  }
+  const syncDate = () => { $("tripDate").hidden = $("tripDays").value !== "date"; $("tripWeeks").hidden = $("tripDays").value === "date"; };
+  syncDate();
+  for (const id of ["tripDays", "tripDate", "tripWeeks", "tripAt", "tripSpeed", "tripInf"]) {
+    $(id).addEventListener("change", () => { syncDate(); tripRun(); });
+  }
+  $("tripResult").addEventListener("click", e => {
+    const b = e.target.closest("button[data-row]");
+    if (b) tripShow(tripRows[+b.dataset.row]);
+  });
+}
+
+if (SB && !TRIP) { renderGuessList(); if (SB.deltas) renderDeltaTable(); }
 sizeCanvas(); applyWindow(state.day, state.hours);
 markAtKm(hashKm, PAGE_RIVERS.indexOf(hashRiver));   // a marked place from the address, if any
+if (TRIP) tripRun();
 </script>
 </body>
 </html>

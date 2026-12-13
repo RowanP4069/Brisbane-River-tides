@@ -155,6 +155,18 @@ What field visits showed, one row per thing seen: whether a gravel run was runni
 - **Columns:** `id`, `dated` (when the value was set), `value`, `unit`, `feature_id` (from `features.csv`, for crests), `km`, `place` (where the guess is anchored, as named in the Guesswork page's differences table), `status` (how it was set: `fitted` to our gauge data; `extrapolated`, fitted but read a little beyond the data, as Breakfast Creek's and Hawthorne's spring ratios are, whose fits saw Bar ranges only up to 1.70 m; `held` at MSQ's Kholo Creek figure; `carried`, MSQ's figure scaled by the factor fitted at Goodna (item 26); `survey mark`; `judgement` from field visits), `n` (tides fitted), `pm` (half-width of the 95% interval of the guess, t-based: of the fitted line at the Bar's spring or neap range for ratios, of the mean for lags), `sd` (tide-to-tide standard deviation of the measured values about the fit); `pm` and `sd` are in the guess's own unit, and only fitted and extrapolated guesses have `n`, `pm` and `sd` (roadmap item 35, 2026-11-30; worked out from the same fit inputs as the values, which they reproduce), `not_a_test_on` (dates, `;`-separated, or a run of days `YYYY-MM-DD..YYYY-MM-DD`, whose data the guess was tuned on, so they can't test it), `basis` (where the number comes from).
 - **Changing a guess:** change `value` and `basis`, and set `dated` to the day of the change.
 
+## `trip_guesses.csv`
+
+The kayak trip planner's tidal influence presets (roadmap item 10, trip.html and
+trip-guesses.html): the average speed, km/h, the tide adds to a kayak while the flow is
+with it. Named, dated guesses, not measurements; kept apart from `guesses.csv`, which
+holds the Guesswork model's own guesses. Columns: id (`T-influence-<name>`), dated, value,
+unit (km/h), label (shown in the planner's list) and basis (shown when hovering over
+"a guess"). The basis of the presets: Tiede, Cossu, Visscher, Grinham and Schlurmann (2025),
+Turbulence and mixing variability in a microtidal estuary subject to mixed semidiurnal
+tidal cycles, Frontiers in Marine Science 12:1447316, doi:10.3389/fmars.2025.1447316
+(ADCP near Indooroopilly and at the mouth). `river_tides.py --trip` checks the file.
+
 ## `stations.csv`
 
 **Source**

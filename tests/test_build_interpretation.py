@@ -176,9 +176,9 @@ class Page(unittest.TestCase):
         self.assertNotIn("<!--__", page)
         self.assertEqual(page.count('class="pic wide"'), 1)
         self.assertEqual(page.count('class="pic narrow"'), 1)
-        # One link bar entry per page, Interpretation fifth.
+        # One link bar entry per page, Interpretation sixth.
         nav = re.search(r'<nav class="pages">(.*?)</nav>', page).group(1)
-        self.assertEqual(re.findall(r">([^<]+)</a>", nav)[5], "Interpretation")
+        self.assertEqual(re.findall(r">([^<]+)</a>", nav)[6], "Interpretation")
 
     def test_review_marked(self):
         with tempfile.TemporaryDirectory() as d:
@@ -299,7 +299,7 @@ class LinkBars(unittest.TestCase):
         for t in sorted((ROOT / "web").glob("*_template.html")):
             nav = re.search(r'<nav class="pages">(.*?)</nav>', t.read_text(encoding="utf-8")).group(1)
             names = re.findall(r">([^<]+)</a>", nav)
-            self.assertEqual(names, ["Predictions", "Measurements", "Guesses", "Comparisons", "Sanity check", "Interpretation",
+            self.assertEqual(names, ["Predictions", "Measurements", "Guesses", "Trip planner", "Comparisons", "Sanity check", "Interpretation",
                                      "Report the flow", "Report the flow (results)", "Data status", "GitHub"], t.name)
 
 

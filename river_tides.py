@@ -556,6 +556,28 @@ SANDBOX_LABELS = {"bridge-colleges-crossing": "Colleges Crossing", "weir-ruin": 
 # The sandbox page's <title>, and the tag that keeps it out of search engines.
 SANDBOX_TITLE = "Guesswork: Brisbane Bar to the weir ruin"
 NOINDEX = '<meta name="robots" content="noindex">'
+# Kayak trip planner (roadmap item 10): the same page with a trip panel (--trip), on
+# MSQ's predictions (trip.html) or on the guesses (--trip --sandbox, trip-guesses.html).
+TRIP_TITLE = "Kayak trip planner: Brisbane River"
+TRIP_PAGES = {False: "trip.html", True: "trip-guesses.html"}
+
+
+def load_trip_guesses(path):
+    """data/trip_guesses.csv: the trip planner's named, dated guesses (tidal influence
+    presets, km/h). Checked here so a bad row stops the build."""
+    t = pd.read_csv(path, dtype=str).fillna("")
+    for col in ["id", "dated", "value", "unit", "label", "basis"]:
+        if col not in t:
+            raise SystemExit(f"{path}: no column {col}")
+    if t.id.duplicated().any() or not t.id.str.startswith("T-influence-").all():
+        raise SystemExit(f"{path}: ids must be unique and start T-influence-")
+    if (t.unit != "km/h").any():
+        raise SystemExit(f"{path}: unit must be km/h")
+    vals = pd.to_numeric(t.value, errors="coerce")
+    if vals.isna().any() or (vals < 0).any() or (vals > 5).any():
+        raise SystemExit(f"{path}: value must be a number of km/h, 0 to 5")
+    return [{"id": r.id, "dated": r.dated, "value": float(v), "label": r.label, "basis": r.basis}
+            for r, v in zip(t.itertuples(), vals)]
 
 
 def _expand_days(s):
@@ -1121,11 +1143,15 @@ def write_html(payload, template_path, out_path):
         raise SystemExit(f"Template must contain {marker} exactly once: {template_path}")
     # "</" is escaped so a stray "</script>" inside the data can never close the script tag.
     data = to_json(payload).replace("</", "<\\/")
-    if "sandbox" in payload:
+    if "sandbox" in payload or "trip" in payload:
         # Done here, not by the page's script, so a search engine that doesn't run
         # JavaScript still sees them.
-        for old, new in [("<title>Brisbane River Tides</title>", f"<title>{SANDBOX_TITLE}</title>"),
-                         ('<meta charset="utf-8">', '<meta charset="utf-8">\n' + NOINDEX)]:
+        title = (TRIP_TITLE + (" (guesses)" if "sandbox" in payload else "")) if "trip" in payload \
+            else SANDBOX_TITLE
+        swaps = [("<title>Brisbane River Tides</title>", f"<title>{title}</title>")]
+        if "sandbox" in payload:
+            swaps.append(('<meta charset="utf-8">', '<meta charset="utf-8">\n' + NOINDEX))
+        for old, new in swaps:
             if html.count(old) != 1:
                 raise SystemExit(f"Template must contain {old} exactly once: {template_path}")
             html = html.replace(old, new)
@@ -1165,10 +1191,14 @@ def main():
                     help="boat ramps for the page's Place list (default: data/)")
     ap.add_argument("--out",
                     help="page to write (default: output/index.html, as on the website; "
-                         "output/guesswork.html with --sandbox)")
+                         "output/guesswork.html with --sandbox; output/trip.html with --trip, "
+                         "output/trip-guesses.html with --trip --sandbox)")
     ap.add_argument("--sandbox", action="store_true",
                     help="build the Guesswork page instead: the same model to Kholo Creek, "
                          "then GUESSES from data/guesses.csv up to the old weir ruin")
+    ap.add_argument("--trip", action="store_true",
+                    help="build the kayak trip planner (roadmap item 10): the same page with a "
+                         "trip panel, on MSQ's predictions, or on the guesses with --sandbox")
     ap.add_argument("--template", default=str(HERE / "web" / "predictions_template.html"),
                     help="page template with the /*__DATA__*/null marker (default: web/)")
     ap.add_argument("--json", help="also write the page data to this JSON file")
@@ -1210,7 +1240,8 @@ def main():
         end_km = float(features.loc[features.feature_id == SANDBOX_END_FEATURE, "km"].iloc[0])
         guesses = load_guesses(DATA / "guesses.csv")
     if args.out is None:
-        args.out = str(HERE / "output" / ("guesswork.html" if args.sandbox else "index.html"))
+        args.out = str(HERE / "output" / (TRIP_PAGES[args.sandbox] if args.trip
+                                          else "guesswork.html" if args.sandbox else "index.html"))
 
     pts = sample_centreline(args.centreline, args.spacing_km, end_km)
     pts = add_corrections(pts, st)
@@ -1263,6 +1294,12 @@ def main():
         payload["sandbox"]["deltas"] = delta_table(guesses, st, kholo_km)
         payload["sandbox"]["statuses"] = GUESS_STATUSES
         payload["sandbox"]["bar_ranges"] = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
+    if args.trip:
+        payload["trip"] = {"presets": load_trip_guesses(DATA / "trip_guesses.csv"),
+                           "default_preset": "T-influence-moderate",
+                           "other_page": TRIP_PAGES[not args.sandbox],
+                           # Sunrise and sunset for the launch choices: Brisbane CBD.
+                           "sun_lat": -27.47, "sun_lon": 153.02}
     write_html(payload, args.template, args.out)
     print("Wrote", args.out)
     if args.json:
