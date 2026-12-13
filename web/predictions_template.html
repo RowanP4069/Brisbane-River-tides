@@ -108,7 +108,7 @@
   .tripSwitch span { position:relative; padding:4px 14px; text-align:center; color:var(--muted); transition:color .18s; white-space:nowrap; }
   .tripSwitch:not(.on) span:first-child, .tripSwitch.on span:last-child { color:#fff; font-weight:600; }
   .tripSwitch:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  #tripInfInfo { cursor:help; text-decoration:underline dotted; }
+  #tripInfInfo, #tripSpeedInfo { cursor:help; text-decoration:underline dotted; }
   #tripResult { margin-top:8px; }
   .tripSum { margin:0 0 4px; font-size:12px; color:var(--muted); }
   .tripMsg { margin:4px 0; font-size:13px; color:#8a4b00; }
@@ -118,6 +118,7 @@
   .tripTable td.tripNo { color:var(--muted); }
   .tripTable button { font:inherit; }
   .tripTable tr.tripActive td { background:#f3ecf5; }
+  #markInfo b.tripDark { color:var(--fg); }
   #tripScroll { overflow-y:auto; display:inline-block; max-width:100%; }
   .tripTable thead th { position:sticky; top:0; background:var(--panel); z-index:1; }
   #controls [hidden], #markRow [hidden] { display:none !important; }
@@ -145,6 +146,7 @@
   <div id="tripInputs">
     <label>From<span class="row"><select id="tripFrom"></select><input id="tripFromKm" type="number" min="0" step="0.1" aria-label="Start, km from the Bar">km</span></label>
     <label>To<span class="row"><select id="tripTo"></select><input id="tripToKm" type="number" min="0" step="0.1" aria-label="End, km from the Bar">km</span></label>
+    <label>Trip<select id="tripKind"><option value="oneway">One way</option><option value="return">Return</option></select></label>
     <label>Day<span class="row">
       <select id="tripDays"><option value="date">A date</option><option value="any">Any day</option>
         <option value="1">Mondays</option><option value="2">Tuesdays</option><option value="3">Wednesdays</option>
@@ -154,7 +156,9 @@
       <select id="tripWeeks" aria-label="How far ahead"><option value="4">next 4 weeks</option><option value="8">next 8 weeks</option></select></span></label>
     <label>Launch around<select id="tripAt"><option value="dawn">Dawn</option><option value="early" selected>Early AM</option>
       <option value="noon">Noon</option><option value="late">Late PM</option><option value="dusk">Dusk</option></select></label>
-    <label>Paddling speed<span class="row"><input id="tripSpeed" type="number" min="1" max="20" step="0.5" value="7">km/h</span></label>
+    <label>Boat<select id="tripBoat"></select></label>
+    <label>Paddler<select id="tripFit"><option value="relaxed">Relaxed</option><option value="steady">Steady</option><option value="fit">Fit</option></select></label>
+    <label><span>Paddling speed (<span id="tripSpeedInfo">a guess</span>)</span><span class="row"><input id="tripSpeed" type="number" min="1" max="20" step="0.5" value="6">km/h</span></label>
     <label><span>Tidal influence (<span id="tripInfInfo">a guess</span>)</span><select id="tripInf"></select></label>
     <div id="tripModel">Heights from<a id="tripOther" class="tripSwitch" href="trip-guesses.html" role="switch" aria-checked="false"
       title="Switch between MSQ's published predictions and our guesses"><span>MSQ predictions</span><span>Our guesses</span></a></div>
@@ -1467,7 +1471,10 @@ window.addEventListener("resize", () => { sizeCanvas(); drawProfile(); if (DATA.
 // (LAG_REVERSED) is covered too. Direction uses the page's own rate and SLACK_M_PER_H.
 const TRIP = DATA.trip || null;
 const trip = { kayak: null, from: NaN, to: NaN, cache: new Map() };
-const TRIP_LAUNCH_STEP_MS = 5 * MIN_MS, TRIP_DT_MS = 2 * MIN_MS, TRIP_HOURS = 48;
+// TRIP_HOURS of tide from the day's start: a day's launches, then out, a wait of up to
+// TRIP_WAIT_MAX_MS and back.
+const TRIP_LAUNCH_STEP_MS = 5 * MIN_MS, TRIP_DT_MS = 2 * MIN_MS, TRIP_HOURS = 60, TRIP_WAIT_MAX_MS = 12 * 3600000;
+const fmtDur = ms => { const m = Math.round(ms / MIN_MS); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
 const TRIP_BUCKETS = [
   { id: "dawn", label: "at dawn" }, { id: "early", label: "in the early morning" }, { id: "noon", label: "around noon" },
   { id: "late", label: "in the late afternoon" }, { id: "dusk", label: "at dusk" },
@@ -1555,12 +1562,34 @@ function tripSim(s, L, a, b, v, inf) {
   return { ok: false, gap: true, t, x, traj };
 }
 // One day: the suitable launch windows, and the answer for the launch choice.
-function tripDay(day, a, b, v, inf, bucket) {
+// One day: the suitable launch windows, and the answer for the launch choice. A return
+// trip (ret) goes out from a to b, waits at b for the shortest time that lets the flow
+// carry it all the way back (at most TRIP_WAIT_MAX_MS), then comes back to a; a launch
+// counts only if both legs work.
+function tripDay(day, a, b, v, inf, bucket, ret = false) {
   const s = tripSeries(day, a, b), sg = Math.sign(b - a);
+  // Return legs from b, every 5 min, worked out once for the day.
+  const back = new Map();
+  const backFrom = D => {
+    if (!back.has(D)) back.set(D, tripSim(s, D, b, a, v, inf));
+    return back.get(D);
+  };
+  const leg = (L) => {
+    const r = tripSim(s, L, a, b, v, inf);
+    if (!ret || !r.ok) return r;
+    const d0 = Math.ceil(r.arrive / TRIP_LAUNCH_STEP_MS) * TRIP_LAUNCH_STEP_MS;
+    for (let D = d0; D <= r.arrive + TRIP_WAIT_MAX_MS; D += TRIP_LAUNCH_STEP_MS) {
+      const r2 = backFrom(D);
+      if (r2.gap) break;
+      if (r2.ok) return { ok: true, outArrive: r.arrive, depart: D, wait: D - r.arrive, arrive: r2.arrive,
+                          traj: [...r.traj, [D, b], ...r2.traj.slice(1)] };
+    }
+    return { ok: false, noReturn: true, t: r.arrive, x: b, traj: r.traj };
+  };
   const sims = [];
   // Launches from now on only (today's earlier ones have gone).
   const now = Math.ceil(brisbaneNowMs() / TRIP_LAUNCH_STEP_MS) * TRIP_LAUNCH_STEP_MS;
-  for (let L = Math.max(day, now); L < day + DAY_MS; L += TRIP_LAUNCH_STEP_MS) sims.push([L, tripSim(s, L, a, b, v, inf)]);
+  for (let L = Math.max(day, now); L < day + DAY_MS; L += TRIP_LAUNCH_STEP_MS) sims.push([L, leg(L)]);
   const wins = [];
   for (const [L, r] of sims) {
     if (!r.ok) continue;
@@ -1576,20 +1605,22 @@ function tripDay(day, a, b, v, inf, bucket) {
   if (pick) {
     const mid = (Math.max(pick.a, qa) + Math.min(pick.b, qb)) / 2;
     const L = pick.a + Math.round((mid - pick.a) / TRIP_LAUNCH_STEP_MS) * TRIP_LAUNCH_STEP_MS;
-    const r = tripSim(s, L, a, b, v, inf);
+    const r = leg(L);
+    // When the flow turns against you where you finish (b one way, a on a return).
+    const endKm = ret ? a : b, against = ret ? sg : -sg;
     let turn = null;
     for (let t = Math.ceil((r.arrive - s.t0) / STEP_MS) * STEP_MS + s.t0; t < s.t0 + (s.nf - 1) * STEP_MS; t += STEP_MS) {
-      if (dirAt(s, t, b) === -sg) { turn = t; break; }
+      if (dirAt(s, t, endKm) === against) { turn = t; break; }
     }
-    return { day, win: pick, launch: L, sim: r, turn };
+    return { day, win: pick, launch: L, sim: r, turn, ret };
   }
-  // No window near the chosen time. If none all day, the launch that gets furthest.
+  // No window near the chosen time. If none all day, the launch that gets furthest
+  // (one way only).
   if (wins.length) return { day, elsewhere: true };
   let far = null;
-  for (const [L, r] of sims) if (!r.gap && (!far || sg * (r.x - a) > sg * (far.r.x - a))) far = { L, r };
+  if (!ret) for (const [L, r] of sims) if (!r.gap && (!far || sg * (r.x - a) > sg * (far.r.x - a))) far = { L, r };
   return { day, none: true, far };
 }
-
 // ---- Trip panel: inputs, the address, results -----------------------------------------
 const TRIP_KM_MAX = TRIP ? riverMaxKm(0) : 0;
 const TRIP_PLACES = PLACES.filter(pl => pl.river === 0 && pl.km <= TRIP_KM_MAX + 0.25);
@@ -1599,13 +1630,13 @@ function placeName(km) {
   return best ? best.name : `km ${km.toFixed(1)}`;
 }
 function tripInputs() {
-  return { a: +$("tripFromKm").value, b: +$("tripToKm").value, mode: $("tripDays").value,
+  return { a: +$("tripFromKm").value, b: +$("tripToKm").value, ret: $("tripKind").value === "return", mode: $("tripDays").value,
            date: $("tripDate").value, weeks: +$("tripWeeks").value, at: $("tripAt").value,
            v: +$("tripSpeed").value, inf: TRIP.presets.find(pr => pr.id === $("tripInf").value) };
 }
 function tripWriteHash() {
   const q = tripInputs();
-  const h = "#" + new URLSearchParams({ from: q.a, to: q.b, days: q.mode, date: q.date, weeks: q.weeks,
+  const h = "#" + new URLSearchParams({ from: q.a, to: q.b, trip: q.ret ? "return" : "oneway", boat: $("tripBoat").value, paddler: $("tripFit").value, days: q.mode, date: q.date, weeks: q.weeks,
                                          at: q.at, speed: q.v, tide: $("tripInf").value }).toString();
   if (location.hash !== h) history.replaceState(null, "", h);
   $("tripOther").href = TRIP.other_page + h;
@@ -1635,7 +1666,7 @@ function tripRun() {
   const days = tripDays(q);
   if (!days.length) { out.innerHTML = `<p class="tripMsg">No days to show: the tide data covers ${dayText(FIRST_DAY)} to ${dayText(lastDay(TRIP_HOURS))}.</p>`; update(); return; }
   const sg = Math.sign(q.b - q.a), dist = Math.abs(q.b - q.a);
-  tripRows = days.map(d => tripDay(d, q.a, q.b, q.v, q.inf.value, q.at));
+  tripRows = days.map(d => tripDay(d, q.a, q.b, q.v, q.inf.value, q.at, q.ret));
   const bl = TRIP_BUCKETS.find(x => x.id === q.at).label;
   // Only days with a window are listed. With none in the whole range, one undated line;
   // if no launch at any time of day gets there, it says how short the best one falls.
@@ -1645,22 +1676,27 @@ function tripRun() {
   let noneMsg = "";
   if (!shown.length) {
     noneMsg = `No suitable window found ${bl} ${range}.`;
-    if (tripRows.every(r => r.none)) {
+    if (!q.ret && tripRows.every(r => r.none)) {
       const short = Math.min(...tripRows.map(r => r.far ? Math.abs(q.b - r.far.r.x) : Infinity));
       if (isFinite(short)) noneMsg += ` At ${q.v} km/h it is too far for one tide at any time of day: the best launch still falls about ${short.toFixed(1)} km short.`;
     }
   }
   const rows = shown.map(r => {
     const i = tripRows.indexOf(r), d = `<td>${dayLabel(r.day)}</td>`;
-    const after = r.turn != null ? `${esc(placeName(q.b))} ${hhmm(r.turn)}, ${Math.round((r.turn - r.sim.arrive) / MIN_MS)} min after you arrive` : "not within the next day";
-    return `<tr data-row="${i}">${d}<td><b>${hhmm(r.win.a)} to ${hhmm(r.win.b)}</b></td><td>${hhmm(r.launch)} → ${hhmm(r.sim.arrive)}</td>`
+    const endName = esc(placeName(q.ret ? q.a : q.b));
+    const after = r.turn != null ? `${endName} ${hhmm(r.turn)}, ${Math.round((r.turn - r.sim.arrive) / MIN_MS)} min after you arrive` : "not within the next day";
+    const legs = q.ret ? `<td>${hhmm(r.launch)} → ${hhmm(r.sim.outArrive)}</td><td>${fmtDur(r.sim.wait)}</td><td>${hhmm(r.sim.depart)} → ${hhmm(r.sim.arrive)}</td>`
+      : `<td>${hhmm(r.launch)} → ${hhmm(r.sim.arrive)}</td>`;
+    return `<tr data-row="${i}">${d}<td><b>${hhmm(r.win.a)} to ${hhmm(r.win.b)}</b></td>${legs}`
       + `<td>${after}</td><td><button type="button" data-row="${i}">Show</button></td></tr>`;
   });
   const lagRev = !SB && Math.min(q.a, q.b) < LAG_REVERSED[1] && Math.max(q.a, q.b) > LAG_REVERSED[0];
-  out.innerHTML = `<p class="tripSum">${sg > 0 ? "Upstream" : "Downstream"}, ${dist.toFixed(1)} km, ${esc(placeName(q.a))} → ${esc(placeName(q.b))}`
+  out.innerHTML = `<p class="tripSum">${q.ret ? `Return trip, ${sg > 0 ? "up" : "down"}stream first, 2 × ${dist.toFixed(1)} km, ${esc(placeName(q.a))} → ${esc(placeName(q.b))} → ${esc(placeName(q.a))}`
+      : `${sg > 0 ? "Upstream" : "Downstream"}, ${dist.toFixed(1)} km, ${esc(placeName(q.a))} → ${esc(placeName(q.b))}`}`
     + ` · ${q.v} km/h paddling + ${q.inf.value} km/h tidal influence when the flow is with you`
     + ` · ${SB ? "our guesses" : "MSQ predictions"}</p>`
-    + (rows.length ? `<div id="tripScroll"><table class="tripTable"><thead><tr><th></th><th>Suitable launch window</th><th>Launch → arrive</th>`
+    + (rows.length ? `<div id="tripScroll"><table class="tripTable"><thead><tr><th></th><th>Suitable launch window</th>`
+      + (q.ret ? `<th>Out: launch → B</th><th>Wait at B</th><th>Back: leave B → home</th>` : `<th>Launch → arrive</th>`)
       + `<th>Flow turns against you at the end</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : "")
     + (noneMsg ? `<p class="tripMsg">${esc(noneMsg)}</p>` : "")
     + "";
@@ -1682,7 +1718,7 @@ function tripRun() {
 // within the data. Not set by the viewer: the day and window controls are hidden here.
 function tripShow(r, scroll = true) {
   setPlaying(false);
-  trip.kayak = { traj: r.sim.traj, row: tripRows.indexOf(r) };
+  trip.kayak = { traj: r.sim.traj, row: tripRows.indexOf(r), ret: !!r.ret, outArrive: r.sim.outArrive, depart: r.sim.depart, wait: r.sim.wait, b: trip.to };
   const end = r.turn != null ? r.turn : r.sim.arrive + HOUR_MS;
   const hours = Math.ceil((end - r.launch) / STEP_MS) * STEP_MIN / 60;
   state.day = r.launch - TOD_MS; state.hours = hours;   // frameMs() = launch + frame x step
@@ -1726,7 +1762,7 @@ function drawPaddler(c, x, y, k = 1, side = 0) {
 // way, so playing the trip makes it paddle; still once it has arrived.
 function paddleSide() {
   const k = trip.kayak;
-  return k && k.t != null && k.t < k.traj[k.traj.length - 1][0] ? state.frame % 2 : 0;
+  return k && k.moving ? state.frame % 2 : 0;
 }
 function paddlerUrl(side = 0) {
   const tilt = side ? ' transform="translate(24 0) scale(-1 1)"' : "";
@@ -1736,18 +1772,28 @@ function paddlerUrl(side = 0) {
   <line x1="12" y1="10" x2="12" y2="15" stroke-width="2.2"/><g${tilt}><line x1="5" y1="8" x2="19" y2="14" stroke-width="1.5"/>
   <line x1="3.8" y1="7.5" x2="6.3" y2="8.6" stroke-width="3.2"/><line x1="17.7" y1="13.4" x2="20.2" y2="14.5" stroke-width="3.2"/></g></g></svg>`);
 }
+// "back home about 17:13" (return) or "arrive about 11:47", in bold after sunset or
+// before sunrise (sunTimes, for the day of arriving).
+function tripEndText(A, ret) {
+  const day = Math.floor(A / DAY_MS) * DAY_MS, sun = sunTimes(day);
+  const dark = A > sun.set || A < sun.rise;
+  const txt = `${ret ? "back home" : "arrive"} about ${hhmm(A)}${dark ? " (after dark)" : ""}`;
+  return dark ? `<b class="tripDark">${txt}</b>` : txt;
+}
 // Each redraw: the kayak becomes the marked point at the time shown (not through
 // setMark(), which is for the viewer's own marks and clears the kayak).
 function tripFrame() {
   if (!TRIP || !trip.kayak) return;
   const tr = trip.kayak.traj, t = frameMs();
-  let x = tr[0][1];
-  if (t >= tr[tr.length - 1][0]) x = tr[tr.length - 1][1];
-  else for (let k = 1; k < tr.length; k++) if (tr[k][0] >= t) {
+  let x = tr[0][1], moving = false, done = 0;      // done: km paddled so far
+  if (t >= tr[tr.length - 1][0]) { x = tr[tr.length - 1][1]; for (let k = 1; k < tr.length; k++) done += Math.abs(tr[k][1] - tr[k - 1][1]); }
+  else for (let k = 1; k < tr.length; k++) {
     const [t0, x0] = tr[k - 1], [t1, x1] = tr[k];
-    x = t <= t0 ? x0 : x0 + (x1 - x0) * (t - t0) / (t1 - t0); break;
+    if (t1 < t) { done += Math.abs(x1 - x0); continue; }
+    x = t <= t0 ? x0 : x0 + (x1 - x0) * (t - t0) / (t1 - t0);
+    done += Math.abs(x - x0); moving = t >= t0 && x1 !== x0; break;
   }
-  trip.kayak.x = x; trip.kayak.t = t;
+  Object.assign(trip.kayak, { x, t, moving, done });
   state.mark = nearestPoint(x, 0); state.markPlace = null; state.kayak = true;
   placeSel.value = ""; $("markClear").hidden = false;
   if (map) layoutCallouts();
@@ -1768,9 +1814,12 @@ function tripOverlay() {
   if (trip.kayak && state.mark != null && trip.kayak.x != null) {
     const k = trip.kayak, tr = k.traj, L = tr[0][0], A = tr[tr.length - 1][0];
     const mins = Math.max(0, Math.round((k.t - L) / MIN_MS));
+    const waiting = k.ret && k.t >= k.outArrive && k.t < k.depart;
     $("markInfo").innerHTML = `<b>Kayak · km ${fmtKm(P.chainage_km[state.mark])}</b>`
-      + ` · ${Math.abs(k.x - tr[0][1]).toFixed(1)} km from the start`
-      + ` · ${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")} min since launch${k.t > A ? " (arrived)" : ""}`;
+      + ` · ${k.done.toFixed(1)} km paddled`
+      + ` · ${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")} min since launch${k.t > A ? " (arrived)" : ""}`
+      + (k.ret ? ` · wait at ${esc(placeName(k.b))}: ${fmtDur(k.wait)}${waiting ? " (waiting now)" : ""}` : "")
+      + ` · ${tripEndText(A, k.ret)}`;
   }
 }
 
@@ -1831,6 +1880,20 @@ if (TRIP) {
       sel.value = [...sel.options].some(o => o.value === fmtKm(+box.value)) ? fmtKm(+box.value) : ""; tripRun();
     });
   }
+  // Boat and paddler: together they fill in the paddling speed (T-speed-<boat>-<level>),
+  // which can still be typed over.
+  const boats = [...new Map(TRIP.speeds.map(sp => [sp.id.split("-")[2], sp.label])).entries()];
+  for (const [k, label] of boats) $("tripBoat").append(new Option(label, k));
+  const [, , defBoat, defFit] = TRIP.default_speed.split("-");
+  $("tripBoat").value = defBoat; $("tripFit").value = defFit;
+  const speedFor = () => TRIP.speeds.find(sp => sp.id === `T-speed-${$("tripBoat").value}-${$("tripFit").value}`);
+  $("tripSpeed").value = String(speedFor().value);
+  $("tripSpeedInfo").title = "Cruising speed by boat and paddler (data/trip_guesses.csv):\n"
+    + TRIP.speeds.map(sp => `${sp.label}, ${sp.id.split("-")[3]}: ${sp.value} km/h`).join("\n")
+    + "\n\n" + TRIP.speeds[0].basis;
+  for (const id of ["tripBoat", "tripFit"]) $(id).addEventListener("change", () => {
+    const sp = speedFor(); if (sp) $("tripSpeed").value = String(sp.value);
+  });
   for (const pr of TRIP.presets) $("tripInf").append(new Option(`${pr.label} (${pr.value} km/h)`, pr.id));
   $("tripInf").value = TRIP.default_preset;
   $("tripInfInfo").title = TRIP.presets.map(pr => `${pr.label}, ${pr.value} km/h (${pr.id}, ${pr.dated}): ${pr.basis}`).join("\n\n");
@@ -1842,13 +1905,13 @@ if (TRIP) {
   const def = name => (TRIP_PLACES.find(pl => pl.name.includes(name)) || {}).km;
   pickKm("tripFrom", q.has("from") ? +q.get("from") : def("Indooroopilly Canoe") ?? 39.6);
   pickKm("tripTo", q.has("to") ? +q.get("to") : def("Moggill") ?? 68.6);
-  for (const [k, id] of [["days", "tripDays"], ["date", "tripDate"], ["weeks", "tripWeeks"], ["at", "tripAt"], ["speed", "tripSpeed"], ["tide", "tripInf"]]) {
+  for (const [k, id] of [["trip", "tripKind"], ["boat", "tripBoat"], ["paddler", "tripFit"], ["days", "tripDays"], ["date", "tripDate"], ["weeks", "tripWeeks"], ["at", "tripAt"], ["speed", "tripSpeed"], ["tide", "tripInf"]]) {
     if (q.has(k) && [...($(id).options || [])].every(o => o.value !== q.get(k)) && $(id).tagName === "SELECT") continue;
     if (q.has(k)) $(id).value = q.get(k);
   }
   const syncDate = () => { $("tripDate").hidden = $("tripDays").value !== "date"; $("tripWeeks").hidden = $("tripDays").value === "date"; };
   syncDate();
-  for (const id of ["tripDays", "tripDate", "tripWeeks", "tripAt", "tripSpeed", "tripInf"]) {
+  for (const id of ["tripKind", "tripBoat", "tripFit", "tripDays", "tripDate", "tripWeeks", "tripAt", "tripSpeed", "tripInf"]) {
     $(id).addEventListener("change", () => { syncDate(); tripRun(); });
   }
   $("tripResult").addEventListener("click", e => {

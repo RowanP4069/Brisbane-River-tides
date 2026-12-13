@@ -563,19 +563,21 @@ TRIP_PAGES = {False: "trip.html", True: "trip-guesses.html"}
 
 
 def load_trip_guesses(path):
-    """data/trip_guesses.csv: the trip planner's named, dated guesses (tidal influence
-    presets, km/h). Checked here so a bad row stops the build."""
+    """data/trip_guesses.csv: the trip planner's named, dated guesses, km/h: tidal
+    influence presets (T-influence-<name>) and paddling speeds by boat and paddler
+    (T-speed-<boat>-<relaxed|steady|fit>). Checked here so a bad row stops the build."""
     t = pd.read_csv(path, dtype=str).fillna("")
     for col in ["id", "dated", "value", "unit", "label", "basis"]:
         if col not in t:
             raise SystemExit(f"{path}: no column {col}")
-    if t.id.duplicated().any() or not t.id.str.startswith("T-influence-").all():
-        raise SystemExit(f"{path}: ids must be unique and start T-influence-")
+    speed = t.id.str.match(r"^T-speed-[a-z]+-(relaxed|steady|fit)$")
+    if t.id.duplicated().any() or not (t.id.str.startswith("T-influence-") | speed).all():
+        raise SystemExit(f"{path}: ids must be unique, T-influence-<name> or T-speed-<boat>-<relaxed|steady|fit>")
     if (t.unit != "km/h").any():
         raise SystemExit(f"{path}: unit must be km/h")
     vals = pd.to_numeric(t.value, errors="coerce")
-    if vals.isna().any() or (vals < 0).any() or (vals > 5).any():
-        raise SystemExit(f"{path}: value must be a number of km/h, 0 to 5")
+    if vals.isna().any() or (vals < 0).any() or (vals > 20).any() or (vals[~speed] > 5).any():
+        raise SystemExit(f"{path}: value must be km/h: 0 to 5 for tidal influence, 0 to 20 for speeds")
     return [{"id": r.id, "dated": r.dated, "value": float(v), "label": r.label, "basis": r.basis}
             for r, v in zip(t.itertuples(), vals)]
 
@@ -1295,8 +1297,11 @@ def main():
         payload["sandbox"]["statuses"] = GUESS_STATUSES
         payload["sandbox"]["bar_ranges"] = {"spring": BAR_SPRING_RANGE_M, "neap": BAR_NEAP_RANGE_M}
     if args.trip:
-        payload["trip"] = {"presets": load_trip_guesses(DATA / "trip_guesses.csv"),
+        tg = load_trip_guesses(DATA / "trip_guesses.csv")
+        payload["trip"] = {"presets": [g for g in tg if g["id"].startswith("T-influence-")],
                            "default_preset": "T-influence-moderate",
+                           "speeds": [g for g in tg if g["id"].startswith("T-speed-")],
+                           "default_speed": "T-speed-touring-steady",
                            "other_page": TRIP_PAGES[not args.sandbox],
                            # Sunrise and sunset for the launch choices: Brisbane CBD.
                            "sun_lat": -27.47, "sun_lon": 153.02}

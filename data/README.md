@@ -165,7 +165,12 @@ unit (km/h), label (shown in the planner's list) and basis (shown when hovering 
 "a guess"). The basis of the presets: Tiede, Cossu, Visscher, Grinham and Schlurmann (2025),
 Turbulence and mixing variability in a microtidal estuary subject to mixed semidiurnal
 tidal cycles, Frontiers in Marine Science 12:1447316, doi:10.3389/fmars.2025.1447316
-(ADCP near Indooroopilly and at the mouth). `river_tides.py --trip` checks the file.
+(ADCP near Indooroopilly and at the mouth). Also the paddling speeds the planner's Boat
+and Paddler lists fill in (`T-speed-<boat>-<relaxed|steady|fit>`, km/h, flat water, held
+for 2 to 4 hours): recreational 3.5, 4.5, 5.5; touring or sea kayak 5, 6, 7.5; surfski or
+racing K1 7, 8.5, 10.5; default touring, steady. Rules of thumb from paddling guides,
+a club trip scale and forum reports (sources in each row's basis), not measurements.
+`river_tides.py --trip` checks the file.
 
 ## `stations.csv`
 
