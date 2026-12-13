@@ -23,7 +23,7 @@ STATUSES = {"active", "planned"}
 KINDS = {"gauge", "report", "camera", "observation"}
 EXPECTED_RULES = {"median_count", "median_interval", "count_only"}
 DURATION_KEYS = ("cadence", "retention_at_source", "warn_after", "alert_after",
-                 "unit_silent_after", "wanted_interval")
+                 "unit_silent_after", "wanted_interval", "notify_after")
 # Keys an active source must have; unit_silent_after only where units have readings.
 ACTIVE_REQUIRED = ("name", "kind", "status", "stored_at", "collectors", "cadence",
                    "expected", "retention_at_source", "recoverable", "warn_after",
@@ -97,9 +97,11 @@ def check(data):
                     errs.append(f"{where} {k}: {e}")
         if d.get("warn_after") and d.get("alert_after") and d["warn_after"] >= d["alert_after"]:
             errs.append(f"{where} warn_after must be shorter than alert_after")
-        # A recoverable source should alert while its readings can still be fetched.
+        if "notify_after" in d and (not d["notify_after"] or (d.get("warn_after") and d["notify_after"] < d["warn_after"])):
+            errs.append(f"{where} notify_after must be at least warn_after")
         if "wanted_interval" in d and not d["wanted_interval"]:
             errs.append(f"{where} wanted_interval must be more than 0")
+        # A recoverable source should alert while its readings can still be fetched.
         ret = d.get("retention_at_source")
         if s.get("recoverable") and ret and d.get("alert_after") and d["alert_after"] >= ret:
             errs.append(f"{where} alert_after must be shorter than retention_at_source")

@@ -27,6 +27,8 @@
 #                      miss readings: long gaps don't move the median gap)
 #   "count_only"       no expected rate: counts are shown, not a percentage
 # event_units lists units that report only when the level changes: count only.
+# notify_after (optional, default warn_after) is when watch_status.py raises the GitHub
+# issue that emails the owner: the age of the last successful run, as for warn_after.
 # A unit is silent when its newest reading lags its own source's newest reading by
 # more than unit_silent_after, so a collector outage shows as one source problem.
 
@@ -115,6 +117,7 @@ retention_at_source = "0min"   # the bulletin holds only each gauge's latest rea
 recoverable = false            # except 540063, from the web table (bom_filled)
 warn_after = "1h"
 alert_after = "24h"
+notify_after = "12h"           # the watch issue: not for every hour the OptiPlex sleeps
 unit_silent_after = "8h"
 
 # Above the tidal reach (Brisbane above the weir ruin, Bremer above Lynch's Crossing):

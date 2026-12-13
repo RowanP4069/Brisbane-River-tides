@@ -1,0 +1,35 @@
+# Collection watch: keeps one issue open (label collection-watch, assigned to the owner)
+# while any data source has gone too long without a successful collector run, so
+# GitHub emails when collection falls behind. The rules are data/sources.toml's
+# (notify_after, else warn_after); the status files are the ones the Data status page
+# reads. The issue closes itself when everything is back within its limits.
+# See watch_status.py.
+#
+# Note: GitHub turns off scheduled runs in a public repo after 60 days with no
+# activity, and runs scheduled jobs late or not at all when busy.
+name: Watch collection
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"   # every 3 hours (UTC), at 23 minutes past
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: watch-collection
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: git fetch --depth=1 origin +refs/heads/gauge-data:refs/remotes/origin/gauge-data
+      - run: git fetch --depth=1 origin +refs/heads/reports:refs/remotes/origin/reports
+      # Standard library only, so the runner's own Python is enough; gh is preinstalled.
+      - run: python3 watch_status.py --github --assignee RowanP4069
+        env:
+          GH_TOKEN: ${{ github.token }}

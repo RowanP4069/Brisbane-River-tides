@@ -17,3 +17,13 @@ timer_log = "/path/to/your/collector.log"          # one line per scheduled run
 fill_log = "/path/to/your/fill.log"                # one line per hand fill
 staged_file = "/path/to/your/staged-fill.csv"      # hand-filled readings waiting for the timer
 systemd_units = ["your-collector.timer"]           # user units whose state to show
+
+# Desktop notification when the daily hand fill stops running (ops/desktop_alert.py).
+# It reads the scheduled-task records of the desktop app that runs the fill (a glob)
+# and watches the named tasks; it also warns when fill_log has had no line for
+# fill_stale_after_hours. A problem is shown again every renotify_hours while it lasts.
+fill_stale_after_hours = 26
+renotify_hours = 6
+[desktop_tasks]
+records = "~/path/to/the/app/*/scheduled-tasks.json"
+task_ids = ["your-fill-task"]
