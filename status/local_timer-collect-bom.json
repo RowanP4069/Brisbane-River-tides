@@ -2,28 +2,29 @@
  "version": 1,
  "collector": "local_timer",
  "job": "collect-bom",
- "run_time": "2026-12-25 07:17",
+ "run_time": "2026-12-25 07:32",
  "sources": [
   {
    "source": "bom",
    "fetched": 32,
-   "new_or_changed": 8,
+   "new_or_changed": 9,
    "result": "ok",
-   "newest_reading": "2026-12-25 06:59"
+   "newest_reading": "2026-12-25 07:14"
   },
   {
    "source": "bom_filled",
    "fetched": 76,
    "new_or_changed": 76,
    "result": "ok",
-   "newest_reading": "2026-12-25 05:06"
+   "newest_reading": "2026-12-25 05:06",
+   "run_time": "2026-12-25 07:17"
   },
   {
    "source": "msq_bar",
-   "fetched": 10077,
-   "new_or_changed": 9,
+   "fetched": 10078,
+   "new_or_changed": 21,
    "result": "ok",
-   "newest_reading": "2026-12-25 07:07"
+   "newest_reading": "2026-12-25 07:28"
   }
  ],
  "steps": [
@@ -32,19 +33,11 @@
    "result": "ok"
   },
   {
-   "step": "fetch:bom_filled",
-   "result": "ok"
-  },
-  {
    "step": "fetch:msq_bar",
    "result": "ok"
   },
   {
    "step": "pull",
-   "result": "ok"
-  },
-  {
-   "step": "deliver_fill",
    "result": "ok"
   },
   {
