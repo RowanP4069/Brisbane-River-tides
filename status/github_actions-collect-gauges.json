@@ -2,28 +2,28 @@
  "version": 1,
  "collector": "github_actions",
  "job": "collect-gauges",
- "run_time": "2026-12-30 08:36",
+ "run_time": "2026-12-31 08:41",
  "sources": [
   {
    "source": "bcc",
-   "fetched": 3917,
-   "new_or_changed": 1155,
+   "fetched": 3723,
+   "new_or_changed": 1168,
    "result": "ok",
-   "newest_reading": "2026-12-30 08:20"
+   "newest_reading": "2026-12-31 08:25"
   },
   {
    "source": "cds",
-   "fetched": 10929,
-   "new_or_changed": 1316,
+   "fetched": 10789,
+   "new_or_changed": 1444,
    "result": "ok",
-   "newest_reading": "2026-12-30 08:00"
+   "newest_reading": "2026-12-31 08:00"
   },
   {
    "source": "msq_bar",
    "fetched": 10077,
-   "new_or_changed": 0,
-   "result": "no_new",
-   "newest_reading": "2026-12-30 08:27"
+   "new_or_changed": 9,
+   "result": "ok",
+   "newest_reading": "2026-12-31 08:37"
   }
  ],
  "steps": [
